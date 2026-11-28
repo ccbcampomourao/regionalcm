@@ -576,6 +576,28 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 .dias.v2 .vz2{font-size:.62em;color:#a39a85;padding:.38em 0 .38em 4.4em;border-bottom:.6pt solid #e6dfcf;line-height:1;text-box:trim-both cap alphabetic}
 .dias.v2 .vz2 .sep{margin:0 .4em;color:#c9c0aa}
 .dias.v2 .nada2{font-size:.8em;color:#8a8170;font-style:italic;padding:1em 0}
+
+/* ===== meses em azul e preto (padrão): todos os dias, tabela ocupando a folha ===== */
+.dias.v3{display:flex;flex-direction:column;border:1pt solid #1f3864;border-radius:1mm;overflow:hidden;margin-top:1mm}
+.dias.v3 .r3{display:grid;grid-template-columns:2.6em 6.4em 1fr;flex:1 1 auto;background:#dce6f1;border-bottom:0;color:#000;min-height:0}
+.dias.v3 .r3.par{background:#fff}
+.dias.v3 .r3.par>div+div{border-left-color:#dce6f1}
+.dias.v3 .r3:last-child{border-bottom:0}
+.dias.v3 .r3>div{display:flex;flex-direction:column;justify-content:center;padding:.12em .5em;min-width:0}
+.dias.v3 .r3>div+div{border-left:1.2pt solid #fff}
+.dias.v3 .cab3{flex:none;background:#b8cce4!important}
+.dias.v3 .cab3>div{font-size:.62em;font-weight:700;letter-spacing:.12em;padding:.45em .8em;text-align:center}.dias.v3 .cab3>div:last-child{text-align:left}
+.dias.v3 .d3{font-weight:700;text-align:center;font-size:.72em}
+.dias.v3 .w3{font-size:.6em;letter-spacing:.04em}
+.dias.v3 .r3.tem .d3{font-size:1em}
+.dias.v3 .r3.tem .w3,.dias.v3 .r3.dom .w3{font-weight:700;font-size:.7em}
+.dias.v3 .e3{padding-top:.2em!important;padding-bottom:.2em!important}
+.dias.v3 .s3+.s3,.dias.v3 .f3+.s3{border-top:.8pt dotted #7f9cc4;margin-top:.18em;padding-top:.18em}
+.dias.v3 .t3{font-weight:700;font-size:.8em;line-height:1.2}
+.dias.v3 .h3{white-space:nowrap}
+.dias.v3 .m3{font-size:.6em;line-height:1.25;color:#262626;margin-top:.05em}
+.dias.v3 .m3 .sep{margin:0 .4em;color:#6d7f99}
+.dias.v3 .f3{font-weight:700;font-style:italic;font-size:.78em}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
@@ -634,6 +656,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
       <div class="cfg">
         <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"></use></svg>Rodapé</h4>
         <div><label>Observação no rodapé de cada página</label><input id="m_rod" oninput="meta('rod',this.value)"></div>
+        <div><label>Páginas dos meses</label><select id="m_estiloMes" onchange="meta('estiloMes',this.value)"><option value="azul">Azul e preto – todos os dias do mês</option><option value="cor">Colorido – só os dias com reunião</option></select></div>
       </div>
       <p class="dica">Os cargos e as informações da legenda ficam na página <b>Legenda</b> (aba Serviços).</p>
     </section>
@@ -906,7 +929,26 @@ function servMes(e){
   const h=e.h?hr(e.h).replace(/min$/,''):'';
   return `<div class="s2"><span class="hh">${esc(h)}</span><span class="cb" style="background:${TIPOS[e.t][1]}"></span><div class="tx"><div class="t1">${esc(e.x)}</div>${p.length?`<div class="t2">${p.join('<span class="sep">·</span>')}</div>`:''}</div></div>`;
 }
+/* Páginas dos meses em azul e preto: todos os dias do mês numa tabela que ocupa a folha,
+   linhas em dois tons de azul claro, escrita em preto (as cores ficam só na página do calendário anual) */
+const SEMX=['DOMINGO','SEGUNDA','TERÇA','QUARTA','QUINTA','SEXTA','SÁBADO'];
+function paginaMesAzul(m){
+  const y=+S.meta.ano,n=new Date(y,m+1,0).getDate(),ff={};feriadosFull(y).forEach(f=>{(ff[f.k]=ff[f.k]||[]).push(f)});
+  let rows='<div class="r3 cab3"><div>DIA</div><div>SEMANA</div><div>REUNIÕES</div></div>';
+  for(let d=1;d<=n;d++){
+    const w=new Date(y,m,d).getDay(),k=kk(m,d),fs=ff[k]||[];
+    const es=(S.dias[k]||[]).map((e,i)=>[e,i]).sort((a,b)=>minutos(a[0].h)-minutos(b[0].h)||a[1]-b[1]).map(x=>x[0]);
+    const tem=es.length||fs.length;
+    const ev=fs.map(f=>`<div class="f3">${esc(f.n)}${f.t=='fac'?'':' (feriado)'}</div>`).join('')+es.map(e=>{
+      const p=[];if(e.l&&e.l.trim())p.push(esc(e.l.trim()));if(e.a&&e.a.trim())p.push('Atende '+esc(e.a.trim()));const cv=cvTexto(e);if(cv)p.push(cv);
+      const h=e.h?hr(e.h).replace(/min$/,''):'';
+      return `<div class="s3"><div class="t3">${esc(e.x)}${h?` <span class="h3">— ${esc(h)}</span>`:''}</div>${p.length?`<div class="m3">${p.join('<span class="sep">·</span>')}</div>`:''}</div>`}).join('');
+    rows+=`<div class="r3${d%2?'':' par'}${tem?' tem':''}${w==0?' dom':''}"><div class="d3">${d}</div><div class="w3">${SEMX[w]}</div><div class="e3">${ev}</div></div>`;
+  }
+  return `<div class="pg mes azul"><div class="top"><h2>${MESES[m].toUpperCase()}</h2><span>${esc(S.meta.org)}<br>${esc(S.meta.sub)} · ${esc(S.meta.ano)}</span></div><div class="dias v3">${rows}</div><div class="rod">${esc(S.meta.rod)}</div></div>`;
+}
 function paginaMes(m){
+  if(S.meta.estiloMes!=='cor')return paginaMesAzul(m);
   const y=+S.meta.ano,n=new Date(y,m+1,0).getDate(),fer=feriados(y);let rows='',vaz=[];
   // dias seguidos sem nada viram UMA linha pequena: "11 (seg), 12 (ter), 13 (qua) sem reuniões"
   const solta=()=>{if(!vaz.length)return;rows+=`<div class="vz2">${vaz.map(d=>`${d} (${SEM3[new Date(y,m,d).getDay()].toLowerCase()})`).join(', ')} sem reuniões</div>`;vaz=[]};
@@ -976,7 +1018,7 @@ function pagina(c){return c==-4?paginaFeriados():c==-1?paginaCapa():c==-2?pagina
 /* ---------- Painel de edição ---------- */
 function montar(){
   garantirCapa();
-  ['org','sub','ano','rod','capaOrg','capaTitulo','capaSub'].forEach(k=>document.getElementById('m_'+k).value=S.meta[k]||'');
+  ['org','sub','ano','rod','capaOrg','capaTitulo','capaSub'].forEach(k=>document.getElementById('m_'+k).value=S.meta[k]||'');document.getElementById('m_estiloMes').value=S.meta.estiloMes==='cor'?'cor':'azul';
   patch(document.getElementById('meses'),'<div class="pg-ext">'+[['Ano inteiro',-5],['Capa',-1],['Legenda',-2],['Calendário',-4]].map(a=>`<button class="${cur==a[1]?'on':''}" onclick="ir(${a[1]})">${a[0]}</button>`).join('')+'</div><div class="pg-mes">'+MESES.map((n,i)=>{const q=qtdMes(i);return `<button class="${cur==i?'on':''}${q?'':' vazio'}" onclick="ir(${i})" title="${n}${q?' · '+q+' serviço'+(q==1?'':'s'):''}"><span>${n.slice(0,3)}</span><em>${q||'–'}</em></button>`}).join('')+'</div>');
   miniCal();
   const nt=document.getElementById('nmTit');if(nt)nt.innerHTML=cur>=0?`<b>${MESES[cur]}</b><span>${S.meta.ano} · ${qtdMes(cur)} serviço${qtdMes(cur)==1?'':'s'}</span>`:`<b>${cur==-5?'Ano inteiro':cur==-1?'Capa':cur==-2?'Legenda':'Calendário do ano'}</b><span>${S.meta.ano}${cur==-5?' · '+MESES.reduce((a,_,i)=>a+qtdMes(i),0)+' serviços':''}</span>`;
@@ -1181,7 +1223,7 @@ let FONTE_MES=FONTE_MAX;
 let FONTE_CHAVE='';
 function calcularFonteMes(forcar){
   // só refaz a medição (pesada: monta os 12 meses) quando algo que muda os meses mudou
-  const ch=JSON.stringify([S.meta.ano,S.meta.org,S.meta.sub,S.meta.rod,S.dias,S.cargos,document.fonts?document.fonts.status:'']);
+  const ch=JSON.stringify([S.meta.ano,S.meta.org,S.meta.sub,S.meta.rod,S.meta.estiloMes,S.dias,S.cargos,document.fonts?document.fonts.status:'']);
   if(!forcar&&ch===FONTE_CHAVE)return FONTE_MES;
   FONTE_CHAVE=ch;
   const el=document.getElementById('print');
