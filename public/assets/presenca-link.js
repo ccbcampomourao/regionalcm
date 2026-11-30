@@ -357,8 +357,9 @@
   const trocaModo = () => `<div class="lf-modo" role="tablist"><button type="button" data-musmodo="form" class="${MUS_MODO === 'form' ? 'on' : ''}">${ICO('plus')}Lançar</button><button type="button" data-musmodo="contador" class="${MUS_MODO === 'contador' ? 'on' : ''}">${ICO('grid')}Contador</button></div>`;
   // todas as localidades: as desta chamada e todas as já cadastradas, em ordem alfabética
   function nomesLocs() {
-    // a mesma lista do sistema: o cadastro de localidades + as que já estão neste ensaio
-    const m = new Map(); S.locais.forEach(l => { if (String(l.nome || '').trim()) m.set(norm(l.nome), l.nome); });
+    // a mesma lista do sistema: só o cadastro de localidades (aba Localidades)
+    const m = new Map();
+    if (!(S.cadloc && S.cadloc.length)) S.locais.forEach(l => { if (String(l.nome || '').trim()) m.set(norm(l.nome), l.nome); });
     ((S.cadloc && S.cadloc.length) ? S.cadloc.map(x => x.nome) : (S.todasLocs || [])).forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); });
     return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
   }

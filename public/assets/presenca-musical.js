@@ -140,8 +140,6 @@ function gravarLocal() {
 }
 function guardar() {
   DB.atualizado = Date.now(); REV++;
-  // localidade nova da chamada aberta entra no cadastro
-  try { const c = CHAM(); if (c && c.tipo === 'regional' && (DB.cadloc || []).length) c.locais.forEach(l => registrarLoc(l.nome)); } catch (e) {}
   if (aoVivo()) {   // ao vivo: manda só o que mudou, sozinho
     agendarEnvio();
     clearTimeout(_tSalvar); _tSalvar = setTimeout(() => { _tSalvar = null; gravarLocal(); }, 250);
@@ -426,6 +424,7 @@ function mudarAba(a) {
   if (EM_CHAM()) { const c = CHAM(); if (!c || c.tipo !== TIPO_ABA()) SEL = maisRecente(); FILTRO.instr = ''; FILTRO.loc = ''; }
   document.getElementById('abaIrm').hidden = a !== 'irm';
   document.getElementById('abaRes').hidden = a !== 'res';
+  const al = document.getElementById('abaLoc'); if (al) al.hidden = a !== 'loc';
   try { localStorage.setItem(KEY + '_aba', a); } catch (e) {}
   desenharTudo();
   if (window.AppBar && AppBar.atualizar) AppBar.atualizar();
@@ -433,6 +432,7 @@ function mudarAba(a) {
 function desenharTudo() {
   if (EM_CHAM()) { desenharLista(); desenharChamada(); }
   else if (ABA === 'irm') desenharIrmaos();
+  else if (ABA === 'loc') desenharLocalidades();
   else desenharResumo();
   mostrarEstado();
 }
@@ -625,9 +625,7 @@ function locaisDerivadas(c) {
 // cadastro de localidades (o que vale para ministério, músicos e links) + as da chamada aberta
 function locaisCanon(c) {
   if (!(DB.cadloc || []).length) return locaisDerivadas(c);
-  const m = new Map(); DB.cadloc.forEach(x => m.set(norm(x.nome), x.nome));
-  if (c) (c.locais || []).forEach(l => { const n = String(l.nome || '').trim(); if (n && !m.has(norm(n))) m.set(norm(n), n); });
-  return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  return DB.cadloc.map(x => x.nome).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
 }
 // põe no cadastro (se ainda não tem)
 function registrarLoc(nome) {
@@ -639,7 +637,7 @@ function registrarLoc(nome) {
 function semearCadloc() {
   if ((DB.cadloc || []).length || !(aoVivo() && ESPELHO && VIVO.abriu && !VIVO.pausa) || semearCadloc.feito) return;
   semearCadloc.feito = true;
-  locaisDerivadas(null).forEach(registrarLoc); if (DB.cadloc.length) guardar();
+  ((REL_IGR || []).length ? REL_IGR : locaisDerivadas(null)).forEach(registrarLoc); if (DB.cadloc.length) guardar();
 }
 const nomeCanon = (c, n) => { n = String(n || '').trim(); return n ? (locaisCanon(c).find(x => norm(x) === norm(n)) || n) : ''; };
 // "Peabiru - Central" -> cidade "Peabiru", bairro "Central"
@@ -1660,7 +1658,7 @@ function musBar(c) {
   el.innerHTML = `${faltam ? `<button type="button" class="primary" onclick="copiarLocais()">${ICO('copy')}Copiar ${faltam} ${faltam === 1 ? 'localidade' : 'localidades'} do último ensaio</button>` : ''}
     <div class="pm-busca">${ICO('search')}<input id="buscaLocais" type="search" placeholder="Procurar localidade…" value="${esc(FILTRO.locMus || '')}" aria-label="Procurar localidade"></div>
     ${MUS_MODO === 'planilha' && outros.length ? `<select id="addCol" aria-label="Acrescentar instrumento"><option value="">+ Instrumento</option>${outros.map(x => `<option>${esc(x)}</option>`).join('')}</select>` : ''}
-    <button type="button" onclick="editarLocais()" title="Trocar o nome, juntar ou tirar localidades">${ICO('edit')}Editar localidades</button>
+    <button type="button" onclick="mudarAba('loc')" title="Cadastro de localidades (aba Localidades)">${ICO('edit')}Editar localidades</button>
     <div class="pm-seg pm-modo" role="group" aria-label="Jeito de lançar"><button type="button" class="${MUS_MODO === 'planilha' ? 'on' : ''}" onclick="modoMus('planilha')">${ICO('grid')}Planilha</button><button type="button" class="${MUS_MODO === 'contador' ? 'on' : ''}" onclick="modoMus('contador')">${ICO('plus')}Contador</button></div>`;
 }
 /* editar localidades: o cadastro único (ministério, músicos e links) + as da chamada aberta.
@@ -1736,6 +1734,77 @@ document.addEventListener('click', e => {
     guardar(); edRedesenhar(); UI.toast('Localidades “Sem nome” vazias tiradas.', 'ok');
   }
 });
+/* ---------- aba Localidades: o cadastro único (separado dos músicos) ----------
+   A lista que aparece no ministério, nos músicos e nos links vem só daqui.
+   Tirar daqui não apaga nada dos ensaios: o nome passa para "Nomes fora da lista". */
+const LC = { q: '' };
+function usoLocs() {
+  const u = new Map(), add = (n, k) => { n = String(n || '').trim(); if (!n) return; const x = u.get(norm(n)) || { nome: n, min: 0, ens: new Set() }; if (k === 'min') x.min++; else x.ens.add(k); u.set(norm(n), x); };
+  DB.irmaos.filter(i => catDe(i) >= 0).forEach(i => add(locPadrao(i), 'min'));
+  DB.chamadas.filter(c => c.tipo === 'regional').forEach(c => { (c.locais || []).forEach(l => add(l.nome, c.id)); Object.values(c.toca || {}).forEach(t => t && t.loc && add(t.loc, c.id)); });
+  return u;
+}
+const usoTxt = x => [x && x.min ? `${x.min} do ministério` : '', x && x.ens.size ? `${x.ens.size} ensaio${x.ens.size > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'sem uso ainda';
+function desenharLocalidades() {
+  const el = document.getElementById('locs'); if (!el) return;
+  const u = usoLocs(), ps = palavras(LC.q), reg = (DB.cadloc || []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  const casa = n => !ps.length || casaBusca(n, ps);
+  const tem = new Set(reg.map(x => norm(x.nome)));
+  const fora = [...u.values()].filter(x => !tem.has(norm(x.nome))).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  const opts = reg.map(x => `<option value="${esc(x.nome)}">${esc(x.nome)}</option>`).join('');
+  el.innerHTML = `<section class="bloco"><h3><span class="bi">${ICO('pin')}</span><span>Localidades<br><small>A lista única do ministério, dos músicos, do link e do link das organistas. Mudou aqui, muda em todos na hora.</small></span><em>${reg.length}</em></h3>
+    <form class="pm-lc-nova" id="lcNovaF"><input id="lcNova" placeholder="Nova localidade: Cidade - Bairro (ex.: Peabiru - Central)" autocomplete="off" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr na lista</button></form>
+    <div class="pm-busca" style="margin-bottom:10px">${ICO('search')}<input id="lcBusca" type="search" placeholder="Procurar localidade…" value="${esc(LC.q)}" aria-label="Procurar localidade"></div>
+    <div id="lcLista">${reg.filter(x => casa(x.nome)).map(x => `<div class="pm-lc"><input data-lcn="${x.id}" value="${esc(x.nome)}" aria-label="Nome da localidade" autocomplete="off"><small>${usoTxt(u.get(norm(x.nome)))}</small><button type="button" class="danger" data-lcx="${x.id}">${ICO('trash')}<span>Tirar</span></button></div>`).join('') || '<p class="dica">Nenhuma localidade na lista.</p>'}</div>
+    ${(REL_IGR || []).some(n => !tem.has(norm(n))) ? `<div class="linha-b"><button type="button" onclick="lcDoRelatorio()">${ICO('refresh')}Pôr as que faltam do Relatório de Igrejas (${(REL_IGR || []).filter(n => !tem.has(norm(n))).length})</button></div>` : ''}
+  </section>
+  ${fora.length ? `<section class="bloco"><h3><span class="bi">${ICO('alert')}</span><span>Nomes fora da lista<br><small>Nomes antigos que ainda aparecem em ensaios ou no ministério. Troque para um da lista (junta e soma os números) ou ponha na lista.</small></span><em>${fora.length}</em></h3>
+    ${fora.filter(x => casa(x.nome)).map(x => `<div class="pm-lc fora"><span><b>${esc(x.nome)}</b><span class="q">${usoTxt(x)}</span></span><select data-lct="${esc(x.nome)}" aria-label="Trocar ${esc(x.nome)} para"><option value="">Trocar para…</option>${opts}</select><button type="button" data-lcp="${esc(x.nome)}">${ICO('plus')}Pôr na lista</button></div>`).join('')}
+  </section>` : ''}`;
+}
+// troca um nome de localidade em tudo: ensaios (junta repetidas, somando), ministério e cadastro dos irmãos
+function trocarLocEmTudo(velho, novo) {
+  const d = dividirLoc(novo), mexidas = [];
+  DB.chamadas.forEach(c => {
+    let mudou = false;
+    (c.locais || []).forEach(l => { if (norm(l.nome) === norm(velho)) { l.nome = novo; mudou = true; } });
+    Object.values(c.toca || {}).forEach(t => { if (t && norm(t.loc || '') === norm(velho)) t.loc = novo; });
+    if (mudou) mexidas.push(c);
+  });
+  DB.irmaos.forEach(i => { if (catDe(i) >= 0 && norm(locPadrao(i)) === norm(velho)) { i.cidade = d.cidade; i.bairro = d.bairro; } });
+  guardar();
+  setTimeout(() => mexidas.forEach(c => { JUNTADAS.delete(c.id); juntarRepetidas(c, true); }), 400);
+}
+function lcDoRelatorio() { const tem = new Set((DB.cadloc || []).map(x => norm(x.nome))); (REL_IGR || []).forEach(n => { if (!tem.has(norm(n))) registrarLoc(n); }); guardar(); desenharLocalidades(); UI.toast('Localidades do Relatório de Igrejas postas na lista.', 'ok'); }
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'lcNovaF') return; e.preventDefault();
+  const i = document.getElementById('lcNova'), v = nomeBonito(String(i.value || '').replace(/\s+/g, ' ').trim()); if (!v) return;
+  if ((DB.cadloc || []).some(x => norm(x.nome) === norm(v))) { UI.toast(`“${v}” já está na lista.`, 'info'); return; }
+  registrarLoc(v); guardar(); desenharLocalidades(); UI.toast('Localidade posta na lista.', 'ok'); const n = document.getElementById('lcNova'); if (n) n.focus();
+});
+document.addEventListener('input', e => { if (e.target && e.target.id === 'lcBusca') { LC.q = e.target.value; const p = e.target.selectionStart; desenharLocalidades(); const b = document.getElementById('lcBusca'); if (b) { b.focus(); try { b.setSelectionRange(p, p); } catch (x) {} } } });
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || !t.dataset) return;
+  if (t.dataset.lcn) {
+    const x = (DB.cadloc || []).find(y => y.id === t.dataset.lcn); if (!x) return;
+    const v = nomeBonito(t.value.replace(/\s+/g, ' ').trim()); if (!v || v === x.nome) { t.value = x.nome; return; }
+    const outra = DB.cadloc.find(y => y !== x && norm(y.nome) === norm(v)), velho = x.nome;
+    if (outra) DB.cadloc = DB.cadloc.filter(y => y !== x); else x.nome = v;
+    trocarLocEmTudo(velho, outra ? outra.nome : v);
+    UI.toast(outra ? `“${outra.nome}” já existia: viraram uma só (ensaios e ministério juntos).` : 'Nome trocado em todos os lugares.', outra ? 'info' : 'ok');
+    desenharLocalidades(); return;
+  }
+  if (t.dataset.lct && t.value) { const velho = t.dataset.lct, novo = t.value; trocarLocEmTudo(velho, novo); UI.toast(`“${velho}” trocado para “${novo}”.`, 'ok'); desenharLocalidades(); }
+});
+document.addEventListener('click', e => {
+  const x = e.target.closest('[data-lcx]');
+  if (x) {
+    if (!x.classList.contains('conf')) { x.classList.add('conf'); x.querySelector('span').textContent = 'Confirmar'; setTimeout(() => { if (x.isConnected) { x.classList.remove('conf'); x.querySelector('span').textContent = 'Tirar'; } }, 3500); return; }
+    DB.cadloc = (DB.cadloc || []).filter(y => y.id !== x.dataset.lcx); guardar(); desenharLocalidades(); UI.toast('Tirada da lista (os ensaios não mudam).', 'ok'); return;
+  }
+  const p = e.target.closest('[data-lcp]'); if (p) { registrarLoc(p.dataset.lcp); guardar(); desenharLocalidades(); UI.toast('Posta na lista.', 'ok'); }
+});
+
 /* editar o ministério (separado dos outros irmãos): nome, cargo, localidade (da lista única) e tirar */
 const ED_MIN = { q: '' };
 function edMinHTML() {
@@ -1954,10 +2023,7 @@ function atualizarDatalists() {
   set('dlGrupos', [...new Set(GRUPOS.concat(uniq('grupo')))]);
   set('dlLivros', LIVROS);
   set('dlCargos', CARGOS_MIN.map(x => x[0]).concat(['Instrutor', 'Instrutora', 'Examinadora', 'Organista', 'Músico']));
-  const locs = new Set();
-  (REL_IGR || []).forEach(g => locs.add(g));
-  DB.chamadas.forEach(c => (c.locais || []).forEach(l => { if (l.nome.trim()) locs.add(l.nome.trim()); }));
-  set('dlLocalidades', [...locs].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+  set('dlLocalidades', locaisCanon(null));
   set('dlOcasioes', [...new Set(OCASIOES.concat(DB.chamadas.map(c => c.ocasiao).filter(Boolean)))]);
 }
 
@@ -2046,8 +2112,8 @@ function diferencas(de, para) {
   });
   aI.forEach((i, id) => { if (!bI.has(id)) ops.push({ t: 'i-', id }); });
   const aL = new Map((de.cadloc || []).map(x => [x.id, x])), bL = new Map((para.cadloc || []).map(x => [x.id, x]));
+  aL.forEach((x, id) => { if (!bL.has(id)) ops.push({ t: 'lc-', id }); });   // primeiro as que saíram (libera o nome)
   bL.forEach((x, id) => { const o = aL.get(id); if (!o || o.nome !== x.nome) ops.push({ t: 'lc', id, nome: x.nome }); });
-  aL.forEach((x, id) => { if (!bL.has(id)) ops.push({ t: 'lc-', id }); });
   const aC = new Map(de.chamadas.map(c => [c.id, c])), bC = new Map(para.chamadas.map(c => [c.id, c]));
   bC.forEach((c, id) => {
     const o = aC.get(id), campos = {};
@@ -2181,7 +2247,8 @@ function mostrarMudancas(ops) {
       const i = DB.irmaos.find(x => x.id === irm.id);
       if (i) Object.keys(irm.campos || {}).forEach(k => { const inp = document.querySelector(`[data-i="${irm.id}:${k}"]`); if (inp && !focado(inp)) inp.value = i[k] || ''; });
     }
-  } else if (ABA === 'res' && res) semPular(desenharResumo);
+  } else if (ABA === 'loc') { if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('#locs')) semPular(desenharLocalidades); }
+  else if (ABA === 'res' && res) semPular(desenharResumo);
   if (dl) atualizarDatalists();
 }
 
@@ -2388,7 +2455,7 @@ window.__aoEntrar = function () {
   if (window.__pmIniciado) return; window.__pmIniciado = true;
   const est = document.getElementById('estado');
   if (est) { est.addEventListener('click', cliqueEstado); est.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cliqueEstado(); } }); }
-  let ab = null; try { const v = localStorage.getItem(KEY + '_aba'); if (['cham', 'reg', 'irm', 'res'].includes(v)) ab = v; } catch (e) {}
+  let ab = null; try { const v = localStorage.getItem(KEY + '_aba'); if (['cham', 'reg', 'irm', 'res', 'loc'].includes(v)) ab = v; } catch (e) {}
   const s0 = DB.chamadas.find(c => c.id === SEL);
   if (!ab || (ab === 'cham' && s0 && s0.tipo === 'regional')) ab = s0 && s0.tipo === 'nomes' ? 'cham' : 'reg';
   atualizarDatalists(); mudarAba(ab);
