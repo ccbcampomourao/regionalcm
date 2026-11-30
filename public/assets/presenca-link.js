@@ -61,7 +61,7 @@
         if (op.pedido && op.pedido !== op.id) { APELIDO[op.pedido] = op.id; S.locais = S.locais.filter(x => x.id !== op.pedido); if (CT === op.pedido) CT = op.id; }
         if (APELIDO[op.id]) op = Object.assign({}, op, { id: APELIDO[op.id] });
         let l = S.locais.find(x => x.id === op.id);
-        if (!l) { l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; S.locais.push(l); S.locais.sort((a, b) => (a.ord || 0) - (b.ord || 0)); }
+        if (!l) { if (!op.campos || !('nome' in op.campos)) return; l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; S.locais.push(l); S.locais.sort((a, b) => (a.ord || 0) - (b.ord || 0)); }
         Object.keys(op.campos || {}).forEach(k => { l[k] = String(op.campos[k] == null ? '' : op.campos[k]); });
         Object.keys(op.inst || {}).forEach(k => { const n = parseInt(op.inst[k], 10) || 0; if (n > 0) l.inst[k] = n; else delete l.inst[k]; });
         return;
@@ -70,7 +70,7 @@
         if (op.c !== S.chamada.id) return;
         const lid = APELIDO[op.id] || op.id;
         let l = S.locais.find(x => x.id === lid) || S.locais.find(x => norm(x.nome) === norm(op.nome));
-        if (!l) { if (op.d < 0) return; l = { id: lid, nome: op.nome, total: '', inst: {}, ord: Date.now() }; S.locais.push(l); }
+        if (!l) { if (op.d < 0 || !String(op.nome || '').trim()) return; l = { id: lid, nome: op.nome, total: '', inst: {}, ord: Date.now() }; S.locais.push(l); }
         const n = Math.max(0, (l.inst[op.k] || 0) + op.d); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
         return;
       }
@@ -369,18 +369,39 @@
       ${LF.outra ? `<form class="ct-nova" id="lfNovaF"><input id="lfNova" placeholder="Nome da localidade (ex.: Peabiru - Central)" autocomplete="off" aria-label="Nome da nova localidade"><button type="submit" class="primary">${ICO('check')}Usar</button></form>` : ''}`;
   }
   const qtdHTML = () => `<div class="lf-qtd"><span>Quantidade</span><button type="button" data-lfq="-1" aria-label="Menos">−</button><b id="lfQ">${LF.qtd}</b><button type="button" data-lfq="1" aria-label="Mais">+</button></div>`;
+  LF.sel = {};   // o que foi escolhido e ainda não foi lançado (instrumento -> quantidade)
+  const selTotal = () => Object.values(LF.sel).reduce((a, n) => a + n, 0);
   function desenharForm() {
     const el = document.getElementById('lf'); if (!el) return;
     const usados = new Set(); S.locais.forEach(l => Object.keys(l.inst).forEach(k => usados.add(k)));
     const lista = [...new Set(FORM_INST.concat([...usados]))];
     el.innerHTML = `<div class="lf">
       <label class="ct-lab" for="lfLoc">1. Localidade</label>${selLocHTML('lfLoc')}
-      <div class="lf-p2"><label class="ct-lab">2. Toque no instrumento para lançar</label>${qtdHTML()}</div>
-      <div class="lf-inst${LF.loc ? '' : ' off'}">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => `<button type="button" data-lf="${esc(k)}"${LF.loc ? '' : ' disabled'}>${esc(k)}</button>`).join('')}</div>` : ''; }).join('')}
-        </div>
+      <label class="ct-lab lf-l2">2. Toque nos instrumentos (cada toque soma 1)</label>
+      <div class="lf-inst">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => botaoInst(k)).join('')}</div>` : ''; }).join('')}</div>
       <div class="lf-feed" id="lfFeed"></div>
-      <div class="lf-res" id="lfRes"></div></div>`;
-    lfFeed(); lfResumo();
+      <div class="lf-res" id="lfRes"></div>
+      <div class="lf-espaco" aria-hidden="true"></div>
+      <div class="lf-barra" id="lfBarra" role="region" aria-label="Lançar"></div></div>`;
+    lfFeed(); lfResumo(); lfBarra();
+  }
+  function botaoInst(k) {
+    const n = LF.sel[k] || 0;
+    return `<button type="button" data-lf="${esc(k)}" class="${n ? 'sel' : ''}" aria-pressed="${n ? 'true' : 'false'}">${esc(k)}${n ? `<i class="lf-n">${n}</i><span class="lf-m" data-lfm="${esc(k)}" role="button" aria-label="Tirar 1 ${esc(k)}">−</span>` : ''}</button>`;
+  }
+  // barra que acompanha a página no celular: o que vai ser lançado + botão Lançar
+  function lfBarra() {
+    const el = document.getElementById('lfBarra') || document.getElementById('ogBarra'); if (!el) return;
+    const org = S.modo === 'org', n = org ? LF.qtd : selTotal();
+    const itens = org ? `${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}` : Object.keys(LF.sel).sort(ordInst).map(k => `${LF.sel[k]} ${esc(k)}`).join(' · ');
+    const falta = !LF.loc ? 'Escolha a localidade' : !n ? 'Toque nos instrumentos' : '';
+    el.innerHTML = `<div class="lf-b-txt"><b>${esc(LF.loc || 'Sem localidade')}</b><small>${falta && !(org && LF.loc) ? falta : itens}</small></div>
+      ${!org && n ? `<button type="button" class="lf-b-limpar" data-lflimpa>Limpar</button>` : ''}
+      <button type="button" class="primary lf-b-ok" id="lfOk"${LF.loc && n ? '' : ' disabled'}>${ICO('check')}Lançar${n ? ' ' + n : ''}</button>`;
+  }
+  function atualizarBotao(k) {
+    document.querySelectorAll(`[data-lf="${CSS.escape(k)}"]`).forEach(b => { const t = document.createElement('div'); t.innerHTML = botaoInst(k); b.replaceWith(t.firstChild); });
+    lfBarra();
   }
   function lfResumo() {
     const el = document.getElementById('lfRes'); if (!el) return;
@@ -389,14 +410,25 @@
   }
   function lfFeed() {
     const el = document.getElementById('lfFeed') || document.getElementById('ogFeed'); if (!el) return;
-    el.innerHTML = LF.feed.length ? `<h3>Lançados agora</h3>${LF.feed.slice(0, 6).map((x, n) => `<div class="${x.desfeito ? 'tirado' : ''}"><span><b>${x.d > 0 ? '+' : ''}${x.d} ${esc(x.k)}</b><small>${esc(x.nome)}</small></span>${x.desfeito ? '<em>desfeito</em>' : `<button type="button" data-lfx="${n}">desfazer</button>`}</div>`).join('')}` : '';
+    el.innerHTML = LF.feed.length ? `<h3>Lançados agora</h3>${LF.feed.slice(0, 6).map((x, n) => `<div class="${x.desfeito ? 'tirado' : ''}"><span><b>${x.itens.map(([k, d]) => `+${d} ${esc(k)}`).join(', ')}</b><small>${esc(x.nome)}</small></span>${x.desfeito ? '<em>desfeito</em>' : `<button type="button" data-lfx="${n}">desfazer</button>`}</div>`).join('')}` : '';
   }
-  function lancar(k, d, nome) {
-    nome = String(nome || '').trim(); if (!nome || !k || !d) return;
-    const l = S.locais.find(x => norm(x.nome) === norm(nome));
-    const op = { t: 'l+', c: S.chamada.id, id: l ? l.id : novoId(), nome, k, d };
-    aplicar(op); enviar([op]);
-    LF.feed.unshift({ k, d, nome }); LF.feed = LF.feed.slice(0, 20);
+  // manda tudo de uma vez (um lote só); devolve o que foi lançado
+  function lancarVarios(nome, itens) {
+    nome = String(nome || '').trim(); itens = itens.filter(([k, d]) => k && d); if (!nome || !itens.length) return false;
+    const l = S.locais.find(x => norm(x.nome) === norm(nome)), id = l ? l.id : novoId();
+    const ops = itens.map(([k, d]) => ({ t: 'l+', c: S.chamada.id, id, nome, k, d }));
+    ops.forEach(aplicar); enviar(ops);
+    return true;
+  }
+  function lancarAgora() {
+    if (!LF.loc) return;
+    const itens = S.modo === 'org' ? [['Órgão', LF.qtd]] : Object.keys(LF.sel).sort(ordInst).map(k => [k, LF.sel[k]]);
+    if (!itens.length || !lancarVarios(LF.loc, itens)) return;
+    LF.feed.unshift({ nome: LF.loc, itens }); LF.feed = LF.feed.slice(0, 20);
+    const n = itens.reduce((a, x) => a + x[1], 0);
+    LF.sel = {}; LF.qtd = 1;
+    if (S.modo === 'org') { desenharOrg(); } else { desenharForm(); desenharTotais(); }
+    const ok = document.getElementById('lfOk'); if (ok) flash(ok, `${ICO('check')}${n} lançado${n > 1 ? 's' : ''}!`);
   }
   function lfEscolherLoc(v) {
     if (v === '__outra') { LF.outra = true; if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
@@ -407,15 +439,16 @@
   document.addEventListener('click', e => {
     if (!S) return;
     const mm = e.target.closest('[data-musmodo]'); if (mm) { MUS_MODO = mm.dataset.musmodo; try { localStorage.setItem('pm_link_mus', MUS_MODO); } catch (x) {} desenhar(); return; }
-    const q = e.target.closest('[data-lfq]'); if (q) { LF.qtd = Math.max(1, Math.min(50, LF.qtd + (+q.dataset.lfq))); document.querySelectorAll('#lfQ').forEach(b => { b.textContent = LF.qtd; }); const bt = document.getElementById('ogBt'); if (bt) bt.innerHTML = `${ICO('plus')}Lançar ${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}`; return; }
-    const b = e.target.closest('[data-lf]'); if (b && LF.loc) { const d = LF.qtd; lancar(b.dataset.lf, d, LF.loc); flash(b, `+${d} ✓`); LF.qtd = 1; const qq = document.getElementById('lfQ'); if (qq) qq.textContent = 1; lfFeed(); lfResumo(); desenharTotais(); return; }
-    const x = e.target.closest('[data-lfx]'); if (x) { const it = LF.feed[+x.dataset.lfx]; if (it && !it.desfeito) { lancar(it.k, -it.d, it.nome); LF.feed.shift(); it.desfeito = true; lfFeed(); if (S.modo === 'org') desenharOrgResumo(); else { lfResumo(); desenharTotais(); } } return; }
-    const og = e.target.closest('#ogBt'); if (og && LF.loc) { const d = LF.qtd; lancar('Órgão', d, LF.loc); LF.qtd = 1; flash(og, `${ICO('check')}+${d} lançada${d > 1 ? 's' : ''}`, `${ICO('plus')}Lançar 1 organista`); const qq = document.getElementById('lfQ'); if (qq) qq.textContent = 1; lfFeed(); desenharOrgResumo(); return; }
+    const q = e.target.closest('[data-lfq]'); if (q) { LF.qtd = Math.max(1, Math.min(50, LF.qtd + (+q.dataset.lfq))); document.querySelectorAll('#lfQ').forEach(b => { b.textContent = LF.qtd; }); lfBarra(); return; }
+    const m = e.target.closest('[data-lfm]'); if (m) { e.stopPropagation(); const k = m.dataset.lfm; if (LF.sel[k] > 1) LF.sel[k]--; else delete LF.sel[k]; atualizarBotao(k); return; }
+    const b = e.target.closest('[data-lf]'); if (b) { const k = b.dataset.lf; LF.sel[k] = Math.min(99, (LF.sel[k] || 0) + 1); atualizarBotao(k); return; }
+    if (e.target.closest('[data-lflimpa]')) { const ks = Object.keys(LF.sel); LF.sel = {}; ks.forEach(atualizarBotao); lfBarra(); return; }
+    if (e.target.closest('#lfOk')) { lancarAgora(); return; }
+    const x = e.target.closest('[data-lfx]'); if (x) { const it = LF.feed[+x.dataset.lfx]; if (it && !it.desfeito) { lancarVarios(it.nome, it.itens.map(([k, d]) => [k, -d])); it.desfeito = true; lfFeed(); if (S.modo === 'org') desenharOrgResumo(); else { lfResumo(); desenharTotais(); } } return; }
   });
   document.addEventListener('change', e => {
     if (!S) return;
     if (e.target.id === 'lfLoc' || e.target.id === 'ogLoc') { lfEscolherLoc(e.target.value); return; }
-    if (e.target.id === 'lfOutro' && e.target.value && LF.loc) { const k = e.target.value; e.target.value = ''; lancar(k, LF.qtd, LF.loc); LF.qtd = 1; desenharForm(); desenharTotais(); }
   });
   document.addEventListener('submit', e => {
     if (e.target.id !== 'lfNovaF' && e.target.id !== 'ogNovaF') return; e.preventDefault();
@@ -439,12 +472,12 @@
       <div class="lf og-f">
         <label class="ct-lab" for="ogLoc">Localidade</label>${selLocHTML('ogLoc').replace(/lfNova/g, 'ogNova')}
         <div class="lf-p2 og-q"><label class="ct-lab">Quantas organistas?</label>${qtdHTML()}</div>
-        <button type="button" class="primary og-bt" id="ogBt"${LF.loc ? '' : ' disabled'}>${ICO('plus')}Lançar ${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}</button>
         <div class="lf-feed" id="ogFeed"></div>
       </div>
       <h2 class="sec">Organistas por localidade</h2><div class="og-lista" id="ogLista"></div>
-      <p class="dica">Escolha a localidade, a quantidade e toque em <b>Lançar</b>. Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>`;
-    desenharOrgResumo(); lfFeed();
+      <p class="dica">Escolha a localidade e a quantidade e toque em <b>Lançar</b> (embaixo). Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
+      <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Lançar"></div>`;
+    desenharOrgResumo(); lfFeed(); lfBarra();
   }
   function desenharOrgResumo() {
     const ls = S.locais.filter(l => orgDe(l)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));

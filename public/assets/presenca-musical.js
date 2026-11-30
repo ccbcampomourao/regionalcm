@@ -1379,7 +1379,18 @@ function atualizarPassos(c) {
 }
 // localidades repetidas (mesmo nome) numa chamada: pede para a sala juntar (uma vez, de forma segura)
 const JUNTADAS = new Set();
-function juntarRepetidas(c) {
+// "Sem nome" vazias (sobras de versões antigas): tira sozinho, uma vez por chamada
+const LIMPAS = new Set();
+function limparSemNome(c) {
+  if (!c || c.tipo !== 'regional' || LIMPAS.has(c.id)) return;
+  LIMPAS.add(c.id);
+  const vaz = c.locais.filter(l => !String(l.nome || '').trim() && !totalLocal(l) && !String(l.total || '').trim());
+  if (!vaz.length) return;
+  c.locais = c.locais.filter(l => !vaz.includes(l)); guardar();
+  if (CT_LOC && !c.locais.some(l => l.id === CT_LOC)) CT_LOC = null;
+  const el = document.getElementById('locais'); if (el) desenharMusicos(c, el, true);
+}
+function juntarRepetidas(c, calado) {
   if (!c || c.tipo !== 'regional' || JUNTADAS.has(c.id) || !(aoVivo() && VIVO.ws && VIVO.ws.readyState === 1 && VIVO.abriu && !VIVO.pausa)) return;
   const vistos = new Set(); let rep = false;
   (c.locais || []).forEach(l => { const n = norm(l.nome); if (!n) return; if (vistos.has(n)) rep = true; vistos.add(n); });
@@ -1388,10 +1399,10 @@ function juntarRepetidas(c) {
   enviarAgora();
   const lote = { lote: novoId(), ops: [{ t: 'lj', c: c.id }], off: false };
   VIVO.fila.push(lote); gravarFila(); VIVO.ws.send(JSON.stringify(Object.assign({ t: 'ops' }, lote)));
-  UI.toast('Havia localidades repetidas com o mesmo nome: foram juntadas numa só (os números foram somados).', { type: 'info', duration: 7000 });
+  if (!calado) UI.toast('Havia localidades repetidas com o mesmo nome: foram juntadas numa só (os números foram somados).', { type: 'info', duration: 7000 });
 }
 function desenharRegional(c, el) {
-  setTimeout(() => juntarRepetidas(c), 0);
+  setTimeout(() => { limparSemNome(c); juntarRepetidas(c); }, 0);
   const k = contar(c), n = passoDe(c);
   el.innerHTML = `
   <section class="heroi heroi-reg">
@@ -1599,8 +1610,47 @@ function musBar(c) {
   el.innerHTML = `${faltam ? `<button type="button" class="primary" onclick="copiarLocais()">${ICO('copy')}Copiar ${faltam} ${faltam === 1 ? 'localidade' : 'localidades'} do último ensaio</button>` : ''}
     <div class="pm-busca">${ICO('search')}<input id="buscaLocais" type="search" placeholder="Procurar localidade…" value="${esc(FILTRO.locMus || '')}" aria-label="Procurar localidade"></div>
     ${MUS_MODO === 'planilha' && outros.length ? `<select id="addCol" aria-label="Acrescentar instrumento"><option value="">+ Instrumento</option>${outros.map(x => `<option>${esc(x)}</option>`).join('')}</select>` : ''}
+    <button type="button" onclick="editarLocais()" title="Trocar o nome, juntar ou tirar localidades">${ICO('edit')}Editar localidades</button>
     <div class="pm-seg pm-modo" role="group" aria-label="Jeito de lançar"><button type="button" class="${MUS_MODO === 'planilha' ? 'on' : ''}" onclick="modoMus('planilha')">${ICO('grid')}Planilha</button><button type="button" class="${MUS_MODO === 'contador' ? 'on' : ''}" onclick="modoMus('contador')">${ICO('plus')}Contador</button></div>`;
 }
+/* editar localidades: trocar o nome (se ficar igual a outra, as duas viram uma só, somando), tirar */
+function edLocaisHTML(c) {
+  const ls = c.locais.slice().sort((a, b) => (String(a.nome || '').trim() ? 1 : 0) - (String(b.nome || '').trim() ? 1 : 0) || String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
+  const vaz = c.locais.filter(l => !String(l.nome || '').trim() && !totalLocal(l)).length;
+  return `${vaz ? `<button type="button" class="danger" data-edlimpa style="margin-bottom:10px">${ICO('trash')}Tirar ${vaz} “Sem nome” vazia${vaz > 1 ? 's' : ''}</button>` : ''}
+    ${ls.length ? ls.map(l => `<div class="pm-edl${String(l.nome || '').trim() ? '' : ' sem'}"><input data-edl="${l.id}" value="${esc(l.nome || '')}" placeholder="Sem nome — digite o nome" aria-label="Nome da localidade" autocomplete="off"><span>${totalLocal(l)} músico${totalLocal(l) === 1 ? '' : 's'}</span><button type="button" class="danger" data-edx="${l.id}" title="Tirar esta localidade">${ICO('trash')}<span>Tirar</span></button></div>`).join('') : '<p class="ui-modal__p">Nenhuma localidade neste ensaio.</p>'}
+    <p class="ui-modal__p" style="margin-top:10px;font-size:13px">Trocou o nome para um que já existe? As duas viram uma só e os números são somados.</p>`;
+}
+function edRedesenhar() { const c = CHAM(), el = document.getElementById('edLocs'); if (c && el) el.innerHTML = edLocaisHTML(c); }
+async function editarLocais() {
+  const c = CHAM(); if (!c) return;
+  await UI.dialog({ title: 'Editar localidades', icon: 'pin', body: `<div id="edLocs" class="pm-edlocs">${edLocaisHTML(c)}</div>`, actions: [{ label: 'Pronto', value: 1, primary: true }] });
+  const cc = CHAM(); if (cc) { musBar(cc); desenharMusicos(cc, document.getElementById('locais'), true); atualizarTotais(); desenharLista(); }
+}
+document.addEventListener('change', e => {
+  const i = e.target.closest && e.target.closest('[data-edl]'); if (!i) return;
+  const c = CHAM(), l = LOC(i.dataset.edl); if (!c || !l) return;
+  const v = nomeBonito(i.value.replace(/\s+/g, ' ').trim()); if (!v || v === l.nome) { i.value = l.nome || ''; return; }
+  const igual = c.locais.find(x => x !== l && norm(x.nome) === norm(v));
+  l.nome = v; guardar();
+  if (igual) { JUNTADAS.delete(c.id); setTimeout(() => juntarRepetidas(c, true), 300); UI.toast(`“${v}” já existia: as duas foram juntadas, somando os números.`, 'info'); }
+  else UI.toast('Nome trocado.', 'ok');
+  setTimeout(edRedesenhar, igual ? 1200 : 0);
+});
+document.addEventListener('click', e => {
+  const x = e.target.closest('[data-edx]');
+  if (x) {
+    if (!x.classList.contains('conf')) { x.classList.add('conf'); x.querySelector('span').textContent = 'Confirmar'; setTimeout(() => { if (x.isConnected) { x.classList.remove('conf'); x.querySelector('span').textContent = 'Tirar'; } }, 3500); return; }
+    const c = CHAM(); if (!c) return;
+    c.locais = c.locais.filter(l => l.id !== x.dataset.edx); if (CT_LOC === x.dataset.edx) CT_LOC = null;
+    guardar(); edRedesenhar(); UI.toast('Localidade tirada.', 'ok'); return;
+  }
+  if (e.target.closest('[data-edlimpa]')) {
+    const c = CHAM(); if (!c) return;
+    c.locais = c.locais.filter(l => String(l.nome || '').trim() || totalLocal(l)); if (CT_LOC && !LOC(CT_LOC)) CT_LOC = null;
+    guardar(); edRedesenhar(); UI.toast('Localidades “Sem nome” vazias tiradas.', 'ok');
+  }
+});
 function modoMus(m) { MUS_MODO = m; try { localStorage.setItem(KEY + '_musmodo', m); } catch (e) {} const c = CHAM(); if (c) { musBar(c); desenharMusicos(c, document.getElementById('locais'), true); } }
 function copiarLocais() {
   const c = CHAM(), { a } = antLoc(c); if (!c || !a) return;
@@ -1833,7 +1883,8 @@ function aplicarOp(db, op) {
       const lid = APELIDO[op.id] || op.id;
       if (lid !== op.id) op = Object.assign({}, op, { id: lid });
       let l = c.locais.find(x => x.id === op.id);
-      if (!l) { l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; c.locais.push(l); c.locais.sort((a, b) => a.ord - b.ord); }
+      // só cria quando é a criação (vem com o nome); mudança numa localidade que já foi tirada/juntada não vira "Sem nome"
+      if (!l) { if (!op.campos || !('nome' in op.campos)) return; l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; c.locais.push(l); c.locais.sort((a, b) => a.ord - b.ord); }
       Object.keys(op.campos || {}).forEach(k => { l[k] = String(op.campos[k] == null ? '' : op.campos[k]); });
       Object.keys(op.inst || {}).forEach(k => { const n = parseInt(op.inst[k], 10) || 0; if (n > 0) l.inst[k] = n; else delete l.inst[k]; });
       return;
@@ -1842,7 +1893,7 @@ function aplicarOp(db, op) {
       const c = ch(op.c); if (!c) return;
       const lid = APELIDO[op.id] || op.id;
       let l = c.locais.find(x => x.id === lid) || c.locais.find(x => norm(x.nome) === norm(op.nome));
-      if (!l) { if (op.d < 0) return; l = { id: lid, nome: op.nome || '', total: '', inst: {}, ord: Date.now() }; c.locais.push(l); }
+      if (!l) { if (op.d < 0 || !String(op.nome || '').trim()) return; l = { id: lid, nome: op.nome, total: '', inst: {}, ord: Date.now() }; c.locais.push(l); }
       const n = Math.max(0, Math.min(9999, (+l.inst[op.k] || 0) + op.d)); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
       return;
     }

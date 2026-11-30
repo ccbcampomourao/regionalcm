@@ -170,6 +170,23 @@ h2.sec{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--m
 .og-lista>div{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:5px;font-weight:600;color:var(--primary)}
 .og-lista>div b{font-size:18px}
 .og-lista>div.eu{border-color:var(--brass);box-shadow:inset 3px 0 0 var(--brass)}
+
+/* escolher e depois lançar: barra fixa embaixo que acompanha a página */
+.lf-l2{margin-top:8px}
+.lf-g button{position:relative}
+.lf-g button.sel{background:#eaf1fb;border-color:var(--primary);box-shadow:inset 0 0 0 1.5px var(--primary)}
+.lf-n{position:absolute;top:-8px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:var(--primary);color:#fff;font-style:normal;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.lf-m{position:absolute;bottom:-8px;right:-6px;width:24px;height:24px;border-radius:12px;background:#fff;border:1.5px solid var(--primary);color:var(--primary);font-size:16px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.lf-espaco{height:calc(84px + env(safe-area-inset-bottom))}
+.lf-barra{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgba(27,42,65,.12);backdrop-filter:blur(6px)}
+.lf-barra .lf-b-txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.lf-barra .lf-b-txt b{font-size:14px;color:var(--primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lf-barra .lf-b-txt small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lf-barra .lf-b-limpar{border:0;background:none;color:var(--muted);font-weight:600;font-size:13px;padding:8px 4px;text-decoration:underline}
+.lf-barra .lf-b-ok{flex:none;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:800;padding:13px 18px;border-radius:13px;min-height:50px}
+.lf-barra .lf-b-ok:disabled{opacity:.4}
+.lf-barra .lf-b-ok.ok{background:var(--ok)!important;border-color:var(--ok)!important;opacity:1!important;color:#fff!important}
+@media (min-width:720px){.lf-barra{left:50%;right:auto;transform:translateX(-50%);width:min(680px,100%);border-radius:16px 16px 0 0;border:1px solid var(--line)}}
 </style>
 </head>
 <body>
