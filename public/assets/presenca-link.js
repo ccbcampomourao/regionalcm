@@ -56,10 +56,19 @@
       case 'c': Object.assign(S.chamada, op.campos || {}); return;
       case 'l': {
         if (op.c !== S.chamada.id) return;
+        // a sala juntou com uma localidade de mesmo nome: some a que este aparelho tinha criado
+        if (op.pedido && op.pedido !== op.id) S.locais = S.locais.filter(x => x.id !== op.pedido);
         let l = S.locais.find(x => x.id === op.id);
         if (!l) { l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; S.locais.push(l); S.locais.sort((a, b) => (a.ord || 0) - (b.ord || 0)); }
         Object.keys(op.campos || {}).forEach(k => { l[k] = String(op.campos[k] == null ? '' : op.campos[k]); });
         Object.keys(op.inst || {}).forEach(k => { const n = parseInt(op.inst[k], 10) || 0; if (n > 0) l.inst[k] = n; else delete l.inst[k]; });
+        return;
+      }
+      case 'l+': {   // o que este aparelho lançou e ainda não voltou da sala
+        if (op.c !== S.chamada.id) return;
+        let l = S.locais.find(x => x.id === op.id) || S.locais.find(x => norm(x.nome) === norm(op.nome));
+        if (!l) { if (op.d < 0) return; l = { id: op.id, nome: op.nome, total: '', inst: {}, ord: Date.now() }; S.locais.push(l); }
+        const n = Math.max(0, (l.inst[op.k] || 0) + op.d); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
         return;
       }
       case 'l-': S.locais = S.locais.filter(x => x.id !== op.id); return;
@@ -141,7 +150,7 @@
     if (m.t === 'gente') { gente = Math.max(0, (m.n || 1) - 1); mostrarVivo(); return; }
     if (m.t === 'tudo') {
       const primeira = !S;
-      S = { chamada: m.chamada, irmaos: m.irmaos || [], marcas: m.marcas || {}, toca: m.toca || {}, antes: m.antes || {}, antesLocs: m.antesLocs || [], locais: (m.locais || []).map(l => Object.assign({ nome: '', total: '', inst: {} }, l)) };
+      S = { modo: m.modo || '', todasLocs: m.todasLocs || [], chamada: m.chamada, irmaos: m.irmaos || [], marcas: m.marcas || {}, toca: m.toca || {}, antes: m.antes || {}, antesLocs: m.antesLocs || [], locais: (m.locais || []).map(l => Object.assign({ nome: '', total: '', inst: {} }, l)) };
       fila.forEach(l => l.ops.forEach(aplicar));   // o que ainda não foi confirmado continua valendo na tela
       if (primeira) montar(); else semPular(desenhar);
       return;
@@ -179,6 +188,7 @@
   }
   function montar() {
     const c = S.chamada;
+    if (S.modo === 'org') return montarOrg();
     app().innerHTML = `
     <header class="topo"><div class="l1"><div><small>${esc(diaSem(c.data))}</small><h1>${esc(c.ocasiao || 'Ensaio Regional')}</h1><div class="sub" id="sub"></div></div><span class="vivo off" id="vivo" aria-live="polite"><i></i>conectando…</span></div>
       <nav class="abas" role="tablist"><button type="button" role="tab" data-aba="min">${ICO('users')}Ministério <em id="nMin"></em></button><button type="button" role="tab" data-aba="mus">${ICO('music')}Músicos <em id="nMus"></em></button></nav></header>
@@ -195,6 +205,7 @@
     app().querySelectorAll('[data-aba]').forEach(b => { b.classList.toggle('on', b.dataset.aba === ABA); b.setAttribute('aria-selected', b.dataset.aba === ABA); });
   }
   function desenhar() {
+    if (S && S.modo === 'org') return desenharOrg();
     cabecalho();
     const el = document.getElementById('corpo'); if (!el) return;
     if (ABA === 'min') {
@@ -210,7 +221,7 @@
         <div class="lista" id="lista"></div>
         <form class="novo" id="novo"><h2>Não está na lista? Acrescente</h2>
           <input class="s2" id="nNome" placeholder="Nome" autocomplete="off" required aria-label="Nome">
-          <select class="s2" id="nCargo" aria-label="Cargo">${CARGOS.map(([cg]) => `<option${cg === (window.__ultCargo || 'Ancião') ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
+          <select class="s2" id="nCargo" aria-label="Cargo" onchange="var x=document.getElementById('nInst');if(x){x.hidden=/examinador/i.test(this.value);if(x.hidden)x.value=''}">${CARGOS.map(([cg]) => `<option${cg === (window.__ultCargo || 'Ancião') ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
           <input id="nCid" placeholder="Cidade" autocomplete="off" list="dlCid" aria-label="Cidade">
           <input id="nBai" placeholder="Bairro" autocomplete="off" list="dlBai" aria-label="Bairro">
           <select class="s2" id="nInst" aria-label="Instrumento"><option value="">Não tocou (sem instrumento)</option>${INSTRUMENTOS.map(x => `<option>${esc(x)}</option>`).join('')}</select>
@@ -223,8 +234,11 @@
       document.getElementById('fLoc').addEventListener('change', e => { LOC = e.target.value; desenharLista(); });
       document.getElementById('novo').addEventListener('submit', e => { e.preventDefault(); acrescentar(); });
       desenharLista(); qcDesenhar(); qcInstDesenhar(); qcFeed();
+    } else if (MUS_MODO === 'form') {
+      el.innerHTML = `<div class="cont" id="contMus"></div>${trocaModo()}<div id="lf"></div><div class="dica" id="tots"></div>`;
+      desenharForm(); desenharTotais();
     } else {
-      el.innerHTML = `<div class="cont" id="contMus"></div>
+      el.innerHTML = `<div class="cont" id="contMus"></div>${trocaModo()}
         <div class="busca">${ICO('search')}<input id="buscaLoc" type="search" placeholder="Procurar localidade" value="${esc(BUSCA_L)}" autocomplete="off" aria-label="Procurar localidade"></div>
         <div id="locais"></div>
         <div class="dica" id="tots"></div>
@@ -240,7 +254,8 @@
       : `<button type="button" class="bt" data-m="${i.id}" aria-pressed="false">${ICO('check')}Presente</button>`;
     const tc = S.toca[i.id] || {}, ins = tc.inst || '';
     // presente: escolhe o instrumento, se ele tocou (o que outra pessoa já escolheu só ela muda)
-    const toca = !m ? '' : m === 'meu'
+    const exam = /examinador/.test(norm(i.cargo || ''));
+    const toca = !m ? '' : exam ? `<span class="toca trav">conta como organista</span>` : m === 'meu'
       ? `<label class="toca">${ICO('music')}<select data-xi="${i.id}" data-f="xi:${i.id}" aria-label="Instrumento de ${esc(i.nome)}"><option value="">Não tocou</option>${INSTRUMENTOS.concat(ins && !INSTRUMENTOS.includes(ins) ? [ins] : []).map(x => `<option${x === ins ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`
       : `<span class="toca trav">${ICO('music')}${esc(ins || 'Não tocou')}</span>`;
     return `<div class="row${m ? ' v' : ''}" data-id="${i.id}"><div><b>${esc(i.nome)}</b><small>${esc(loc || i.cargo || '')}</small></div>${bt}${toca}</div>`;
@@ -250,7 +265,7 @@
   function opcoesLoc() {
     const m = new Map(); S.irmaos.forEach(i => { const l = locDe(i); if (l) { const k = norm(l); m.set(k, { nome: (m.get(k) || {}).nome || l, n: ((m.get(k) || {}).n || 0) + 1 }); } });
     if (LOC && !m.has(norm(LOC))) LOC = '';
-    return `<option value="">Todas as localidades</option>${[...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(x => `<option value="${esc(x.nome)}"${norm(x.nome) === norm(LOC) ? ' selected' : ''}>${esc(x.nome)} (${x.n})</option>`).join('')}`;
+    return `<option value="">Todas as localidades</option>${[...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(x => `<option value="${esc(x.nome)}"${norm(x.nome) === norm(LOC) ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
   }
   function desenharLista() {
     const el = document.getElementById('lista'); if (!el) return;
@@ -293,7 +308,7 @@
     semPular(() => { el.innerHTML = `
       ${lst.length || sug.length ? `<label class="ct-lab" for="ctSel">Localidade</label><select id="ctSel" class="floc ct-sel">
         ${CT ? '' : '<option value="" selected>Escolha a localidade…</option>'}
-        ${lst.length ? `<optgroup label="Nesta lista">${lst.map(x => `<option value="${x.id}"${x.id === CT ? ' selected' : ''}>${esc(x.nome || 'Sem nome')} — ${total(x)}</option>`).join('')}</optgroup>` : ''}
+        ${lst.length ? `<optgroup label="Nesta lista">${lst.map(x => `<option value="${x.id}"${x.id === CT ? ' selected' : ''}>${esc(x.nome || 'Sem nome')}</option>`).join('')}</optgroup>` : ''}
         ${sug.length ? `<optgroup label="Do último ensaio (escolha para pôr)">${sug.map(n => `<option value="sug:${esc(n)}">＋ ${esc(n)}</option>`).join('')}</optgroup>` : ''}
       </select>` : ''}
       <form class="ct-nova" id="ctNovaF"><input id="ctNova" list="dlLoc" placeholder="Nova localidade (ex.: Peabiru - Central)" autocomplete="off" value="${esc(NOVA_LOC || (ps.length && !lst.length ? bonito(BUSCA_L) : ''))}" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr</button></form>
@@ -329,6 +344,112 @@
   document.addEventListener('change', e => { if (e.target.id !== 'ctSel' || !e.target.value) return; const v = e.target.value; if (v.startsWith('sug:')) novaLocalidade(v.slice(4)); else { CT = v; desenharLocais(); } });
   document.addEventListener('change', e => { if (e.target.id === 'ctOutro' && e.target.value && CT) { const k = e.target.value; if (!EXTRA.includes(k)) EXTRA.push(k); mudarInst(CT, k, 1); desenharLocais(); } });
 
+  /* ---------- Músicos: formulário rápido (escolhe a localidade, toca no instrumento e já lança) ---------- */
+  let MUS_MODO = 'form'; try { if (localStorage.getItem('pm_link_mus') === 'contador') MUS_MODO = 'contador'; } catch (e) {}
+  const LF = { loc: '', qtd: 1, outra: false, feed: [] };
+  try { LF.loc = localStorage.getItem('pm_link_lfloc_' + CODIGO) || ''; } catch (e) {}
+  const FORM_INST = ['Violino', 'Viola', 'Violoncelo', 'Flauta', 'Clarinete', 'Clarinete Alto', 'Clarinete Baixo', 'Oboé', 'Fagote', 'Saxofone Soprano', 'Saxofone Alto', 'Saxofone Tenor', 'Saxofone Barítono', 'Trompete', 'Flugelhorn', 'Trompa', 'Trombone', 'Euphonium', 'Tuba', 'Órgão'];
+  const trocaModo = () => `<div class="lf-modo" role="tablist"><button type="button" data-musmodo="form" class="${MUS_MODO === 'form' ? 'on' : ''}">${ICO('plus')}Lançar</button><button type="button" data-musmodo="contador" class="${MUS_MODO === 'contador' ? 'on' : ''}">${ICO('grid')}Contador</button></div>`;
+  // todas as localidades: as desta chamada e todas as já cadastradas, em ordem alfabética
+  function nomesLocs() {
+    const m = new Map(); S.locais.forEach(l => { if (String(l.nome || '').trim()) m.set(norm(l.nome), l.nome); });
+    (S.todasLocs || []).concat(S.antesLocs || []).forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); });
+    return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  }
+  function selLocHTML(id) {
+    const ns = nomesLocs(), atual = ns.find(n => norm(n) === norm(LF.loc)) || (LF.loc && !LF.outra ? LF.loc : '');
+    return `<select id="${id}" class="floc ct-sel" aria-label="Localidade">
+      <option value=""${atual || LF.outra ? '' : ' selected'}>Escolha a localidade…</option>
+      ${ns.map(n => `<option value="${esc(n)}"${norm(n) === norm(atual) && !LF.outra ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+      ${atual && !ns.some(n => norm(n) === norm(atual)) ? `<option value="${esc(atual)}" selected>${esc(atual)}</option>` : ''}
+      <option value="__outra"${LF.outra ? ' selected' : ''}>＋ Outra localidade (digitar)</option></select>
+      ${LF.outra ? `<form class="ct-nova" id="lfNovaF"><input id="lfNova" placeholder="Nome da localidade (ex.: Peabiru - Central)" autocomplete="off" aria-label="Nome da nova localidade"><button type="submit" class="primary">${ICO('check')}Usar</button></form>` : ''}`;
+  }
+  const qtdHTML = () => `<div class="lf-qtd"><span>Quantidade</span><button type="button" data-lfq="-1" aria-label="Menos">−</button><b id="lfQ">${LF.qtd}</b><button type="button" data-lfq="1" aria-label="Mais">+</button></div>`;
+  function desenharForm() {
+    const el = document.getElementById('lf'); if (!el) return;
+    const usados = new Set(); S.locais.forEach(l => Object.keys(l.inst).forEach(k => usados.add(k)));
+    const lista = [...new Set(FORM_INST.concat([...usados]))];
+    el.innerHTML = `<div class="lf">
+      <label class="ct-lab" for="lfLoc">1. Localidade</label>${selLocHTML('lfLoc')}
+      <div class="lf-p2"><label class="ct-lab">2. Toque no instrumento para lançar</label>${qtdHTML()}</div>
+      <div class="lf-inst${LF.loc ? '' : ' off'}">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => `<button type="button" data-lf="${esc(k)}"${LF.loc ? '' : ' disabled'}>${esc(k)}</button>`).join('')}</div>` : ''; }).join('')}
+        <select id="lfOutro" class="floc" aria-label="Outro instrumento"${LF.loc ? '' : ' disabled'}><option value="">+ Outro instrumento</option>${INSTRUMENTOS.filter(x => !lista.includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div>
+      <div class="lf-feed" id="lfFeed"></div>
+      <div class="lf-res" id="lfRes"></div></div>`;
+    lfFeed(); lfResumo();
+  }
+  function lfResumo() {
+    const el = document.getElementById('lfRes'); if (!el) return;
+    const l = S.locais.find(x => norm(x.nome) === norm(LF.loc));
+    el.innerHTML = !LF.loc ? '' : `<div class="ct-h"><b>${esc(LF.loc)}</b><span>total <b>${l ? total(l) : 0}</b></span></div>${l && Object.keys(l.inst).length ? `<div class="tots">${Object.keys(l.inst).sort(ordInst).map(k => `<span>${esc(k)} <b>${l.inst[k]}</b></span>`).join('')}</div>` : '<div class="vazio">Nada lançado nesta localidade ainda.</div>'}`;
+  }
+  function lfFeed() {
+    const el = document.getElementById('lfFeed') || document.getElementById('ogFeed'); if (!el) return;
+    el.innerHTML = LF.feed.length ? `<h3>Lançados agora</h3>${LF.feed.slice(0, 6).map((x, n) => `<div class="${x.desfeito ? 'tirado' : ''}"><span><b>${x.d > 0 ? '+' : ''}${x.d} ${esc(x.k)}</b><small>${esc(x.nome)}</small></span>${x.desfeito ? '<em>desfeito</em>' : `<button type="button" data-lfx="${n}">desfazer</button>`}</div>`).join('')}` : '';
+  }
+  function lancar(k, d, nome) {
+    nome = String(nome || '').trim(); if (!nome || !k || !d) return;
+    const l = S.locais.find(x => norm(x.nome) === norm(nome));
+    const op = { t: 'l+', c: S.chamada.id, id: l ? l.id : novoId(), nome, k, d };
+    aplicar(op); enviar([op]);
+    LF.feed.unshift({ k, d, nome }); LF.feed = LF.feed.slice(0, 20);
+  }
+  function lfEscolherLoc(v) {
+    if (v === '__outra') { LF.outra = true; if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
+    LF.outra = false; LF.loc = v; try { localStorage.setItem('pm_link_lfloc_' + CODIGO, v); } catch (e) {}
+    if (S.modo === 'org') desenharOrg(); else desenharForm();
+  }
+  function flash(b, txt, depois) { if (!b) return; const o = depois || b.innerHTML; b.classList.add('ok'); b.innerHTML = txt; setTimeout(() => { b.classList.remove('ok'); b.innerHTML = o; }, 800); }
+  document.addEventListener('click', e => {
+    if (!S) return;
+    const mm = e.target.closest('[data-musmodo]'); if (mm) { MUS_MODO = mm.dataset.musmodo; try { localStorage.setItem('pm_link_mus', MUS_MODO); } catch (x) {} desenhar(); return; }
+    const q = e.target.closest('[data-lfq]'); if (q) { LF.qtd = Math.max(1, Math.min(50, LF.qtd + (+q.dataset.lfq))); document.querySelectorAll('#lfQ').forEach(b => { b.textContent = LF.qtd; }); const bt = document.getElementById('ogBt'); if (bt) bt.innerHTML = `${ICO('plus')}Lançar ${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}`; return; }
+    const b = e.target.closest('[data-lf]'); if (b && LF.loc) { const d = LF.qtd; lancar(b.dataset.lf, d, LF.loc); flash(b, `+${d} ✓`); LF.qtd = 1; const qq = document.getElementById('lfQ'); if (qq) qq.textContent = 1; lfFeed(); lfResumo(); desenharTotais(); return; }
+    const x = e.target.closest('[data-lfx]'); if (x) { const it = LF.feed[+x.dataset.lfx]; if (it && !it.desfeito) { lancar(it.k, -it.d, it.nome); LF.feed.shift(); it.desfeito = true; lfFeed(); if (S.modo === 'org') desenharOrgResumo(); else { lfResumo(); desenharTotais(); } } return; }
+    const og = e.target.closest('#ogBt'); if (og && LF.loc) { const d = LF.qtd; lancar('Órgão', d, LF.loc); LF.qtd = 1; flash(og, `${ICO('check')}+${d} lançada${d > 1 ? 's' : ''}`, `${ICO('plus')}Lançar 1 organista`); const qq = document.getElementById('lfQ'); if (qq) qq.textContent = 1; lfFeed(); desenharOrgResumo(); return; }
+  });
+  document.addEventListener('change', e => {
+    if (!S) return;
+    if (e.target.id === 'lfLoc' || e.target.id === 'ogLoc') { lfEscolherLoc(e.target.value); return; }
+    if (e.target.id === 'lfOutro' && e.target.value && LF.loc) { const k = e.target.value; e.target.value = ''; lancar(k, LF.qtd, LF.loc); LF.qtd = 1; desenharForm(); desenharTotais(); }
+  });
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'lfNovaF' && e.target.id !== 'ogNovaF') return; e.preventDefault();
+    const v = bonito((document.getElementById('lfNova') || document.getElementById('ogNova')).value.trim()); if (!v) return;
+    const ex = nomesLocs().find(n => norm(n) === norm(v)); lfEscolherLoc(ex || v);
+  });
+
+  /* ---------- link das organistas: só localidade + quantidade de organistas ---------- */
+  function montarOrg() {
+    const c = S.chamada;
+    app().innerHTML = `
+    <header class="topo og"><div class="l1"><div><small>${esc(diaSem(c.data))}</small><h1>Organistas</h1><div class="sub" id="sub"></div></div><span class="vivo off" id="vivo" aria-live="polite"><i></i>conectando…</span></div></header>
+    <main id="corpo"></main>`;
+    desenharOrg(); mostrarVivo();
+  }
+  const orgDe = l => +((l.inst || {})['Órgão']) || 0;
+  function desenharOrg() {
+    const el = document.getElementById('corpo'); if (!el) return;
+    const sub = document.getElementById('sub'); if (sub) sub.textContent = [S.chamada.ocasiao || 'Ensaio Regional', dataLonga(S.chamada.data)].filter(Boolean).join(' · ');
+    el.innerHTML = `<div class="cont" id="ogTot"></div>
+      <div class="lf og-f">
+        <label class="ct-lab" for="ogLoc">Localidade</label>${selLocHTML('ogLoc').replace(/lfNova/g, 'ogNova')}
+        <div class="lf-p2 og-q"><label class="ct-lab">Quantas organistas?</label>${qtdHTML()}</div>
+        <button type="button" class="primary og-bt" id="ogBt"${LF.loc ? '' : ' disabled'}>${ICO('plus')}Lançar ${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}</button>
+        <div class="lf-feed" id="ogFeed"></div>
+      </div>
+      <h2 class="sec">Organistas por localidade</h2><div class="og-lista" id="ogLista"></div>
+      <p class="dica">Escolha a localidade, a quantidade e toque em <b>Lançar</b>. Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>`;
+    desenharOrgResumo(); lfFeed();
+  }
+  function desenharOrgResumo() {
+    const ls = S.locais.filter(l => orgDe(l)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
+    const tot = ls.reduce((a, l) => a + orgDe(l), 0);
+    const t = document.getElementById('ogTot'); if (t) t.innerHTML = `<span><b>${tot}</b>organista${tot === 1 ? '' : 's'}</span><span><b>${ls.length}</b>localidade${ls.length === 1 ? '' : 's'}</span>`;
+    const el = document.getElementById('ogLista'); if (el) el.innerHTML = ls.length ? ls.map(l => `<div class="${norm(l.nome) === norm(LF.loc) ? 'eu' : ''}"><span>${esc(l.nome)}</span><b>${orgDe(l)}</b></div>`).join('') : '<div class="vazio">Nenhuma organista lançada ainda.</div>';
+  }
+
   /* ---------- Ministério: "Quem chegou?" ---------- */
   const QC = { q: '', ult: null, feed: [] };
   function qcDesenhar() {
@@ -358,6 +479,7 @@
     const el = document.getElementById('qcInst'); if (!el || !S) return;
     const id = QC.ult, i = id && S.irmaos.find(x => x.id === id);
     if (!i || S.marcas[id] !== 'meu') { el.hidden = true; el.innerHTML = ''; return; }
+    if (/examinador/.test(norm(i.cargo || ''))) { el.hidden = false; el.innerHTML = `<p>${ICO('check')}<b>${esc(i.nome)}</b> presente. Examinadora conta como organista.</p>`; return; }
     const atual = (S.toca[id] || {}).inst || '', { ant, l } = qcOpcoes(id);
     el.hidden = false;
     el.innerHTML = `<p>${ICO('check')}<b>${esc(i.nome)}</b> presente. Tocou?${ant ? `<span class="tag">último ensaio: ${esc(ant)}</span>` : ''}</p>
@@ -366,6 +488,7 @@
   }
   function qcInst(x) {
     const id = QC.ult; if (!id || S.marcas[id] !== 'meu') return;
+    const ix = S.irmaos.find(y => y.id === id); if (ix && /examinador/.test(norm(ix.cargo || ''))) return;
     if (x) S.toca[id] = Object.assign({ loc: '' }, S.toca[id] || {}, { inst: x }); else if (S.toca[id]) S.toca[id].inst = '';
     enviar([{ t: 'x', c: S.chamada.id, i: id, inst: x }]);
     qcInstDesenhar(); qcFeed();
@@ -374,7 +497,7 @@
   function qcFeed() {
     const el = document.getElementById('qcFeed'); if (!el || !S) return;
     const l = QC.feed.map(id => S.irmaos.find(x => x.id === id)).filter(Boolean);
-    el.innerHTML = l.length ? `<h3>Marcados agora</h3>${l.map(i => { const m = S.marcas[i.id] === 'meu', t = (S.toca[i.id] || {}).inst; return `<div class="${m ? '' : 'tirado'}"><span><b>${esc(i.nome)}</b><small>${esc([i.cargo, m ? (t || 'não tocou') : 'tirado'].join(' · '))}</small></span>${m ? `<button type="button" data-qcx="${i.id}">desfazer</button>` : ''}</div>`; }).join('')}` : '';
+    el.innerHTML = l.length ? `<h3>Marcados agora</h3>${l.map(i => { const m = S.marcas[i.id] === 'meu', t = (S.toca[i.id] || {}).inst; return `<div class="${m ? '' : 'tirado'}"><span><b>${esc(i.nome)}</b><small>${esc([i.cargo, m ? (/examinador/.test(norm(i.cargo || '')) ? 'organista' : (t || 'não tocou')) : 'tirado'].join(' · '))}</small></span>${m ? `<button type="button" data-qcx="${i.id}">desfazer</button>` : ''}</div>`; }).join('')}` : '';
   }
   document.addEventListener('click', e => {
     if (!S) return;
@@ -393,6 +516,7 @@
   // mudanças que chegaram: só o necessário
   function atualizar(ops) {
     if (!S) return;
+    if (S.modo === 'org') { desenharOrgResumo(); return; }
     if (ops.some(op => op.t === 'c')) cabecalho();
     if (ABA === 'min') {
       if (ops.some(op => op.t === 'i' || op.t === 'i-' || op.t === 'mc')) semPular(desenharLista);
@@ -403,8 +527,9 @@
       });
       contMin();
       if (ops.some(op => op.t === 'm' || op.t === 'x' || op.t === 'i' || op.t === 'mc')) { qcDesenhar(); qcInstDesenhar(); qcFeed(); }
-    } else {
-      if (ops.some(op => op.t === 'l' || op.t === 'l-')) desenharLocais();
+    } else if (S.modo === 'org') { desenharOrgResumo(); return; }
+    else {
+      if (ops.some(op => op.t === 'l' || op.t === 'l-')) { if (MUS_MODO === 'form') lfResumo(); else desenharLocais(); }
       desenharTotais();
     }
     if (ops.some(op => op.t === 'm' || op.t === 'mc' || op.t === 'i' || op.t === 'i-')) cabecalho();
@@ -435,7 +560,7 @@
       S.irmaos.push(i); ops.push({ t: 'i', id: i.id, campos: { nome, cargo, cidade, bairro } });
     }
     if (!S.marcas[i.id]) { S.marcas[i.id] = 'meu'; ops.push({ t: 'm', c: S.chamada.id, i: i.id, v: 1 }); }
-    const inst = document.getElementById('nInst').value;
+    const inst = /examinador/.test(norm(i.cargo || '')) ? '' : document.getElementById('nInst').value;
     if (inst && S.marcas[i.id] === 'meu') { S.toca[i.id] = Object.assign({ loc: '' }, S.toca[i.id] || {}, { inst }); ops.push({ t: 'x', c: S.chamada.id, i: i.id, inst }); }
     if (ops.length) enviar(ops);
     ['nNome', 'nCid', 'nBai', 'nInst'].forEach(id => { document.getElementById(id).value = ''; });

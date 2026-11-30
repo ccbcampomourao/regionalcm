@@ -75,6 +75,8 @@ export class SalaPresencaMusical extends DurableObject {
       // Ensaio Regional: instrumento (e localidade) de quem é do ministério e tocou
       this.sql.exec('CREATE TABLE IF NOT EXISTS toca (c TEXT NOT NULL, i TEXT NOT NULL, dados TEXT NOT NULL, PRIMARY KEY (c, i))');
       this.sql.exec('CREATE TABLE IF NOT EXISTS links (code TEXT PRIMARY KEY, c TEXT NOT NULL, criado INTEGER)');
+      // modo do link: '' = ministério e músicos; 'org' = só organistas (link das irmãs)
+      try { this.sql.exec("ALTER TABLE links ADD COLUMN modo TEXT DEFAULT ''"); } catch (e) { /* já tem */ }
       // quem marcou (pelo link): só quem marcou pelo link pode desmarcar a própria marcação
       try { this.sql.exec("ALTER TABLE marcas ADD COLUMN por TEXT DEFAULT ''"); } catch (e) { /* já tem */ }
       this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
@@ -117,11 +119,11 @@ export class SalaPresencaMusical extends DurableObject {
     const locais = {};
     for (const r of this.sql.exec('SELECT c, id, dados FROM locais')) (locais[r.c] = locais[r.c] || []).push(Object.assign({ id: r.id }, JSON.parse(r.dados)));
     Object.values(locais).forEach(l => l.sort((a, b) => (a.ord || 0) - (b.ord || 0)));
-    const links = {};
-    for (const r of this.sql.exec('SELECT code, c FROM links')) links[r.c] = r.code;
+    const links = {}, linksOrg = {};
+    for (const r of this.sql.exec('SELECT code, c, modo FROM links')) { if (r.modo === 'org') linksOrg[r.c] = r.code; else links[r.c] = r.code; }
     const toca = {};
     for (const r of this.sql.exec('SELECT c, i, dados FROM toca')) { const d = JSON.parse(r.dados); (toca[r.c] = toca[r.c] || {})[r.i] = { inst: d.inst || '', loc: d.loc || '' }; }
-    const chamadas = [...this.sql.exec('SELECT id, dados FROM chamadas')].map(r => Object.assign({ id: r.id }, JSON.parse(r.dados), { marcas: marcas[r.id] || {}, donos: donos[r.id] || {}, locais: locais[r.id] || [], toca: toca[r.id] || {} }, links[r.id] ? { link: links[r.id] } : {}));
+    const chamadas = [...this.sql.exec('SELECT id, dados FROM chamadas')].map(r => Object.assign({ id: r.id }, JSON.parse(r.dados), { marcas: marcas[r.id] || {}, donos: donos[r.id] || {}, locais: locais[r.id] || [], toca: toca[r.id] || {} }, links[r.id] ? { link: links[r.id] } : {}, linksOrg[r.id] ? { linkOrg: linksOrg[r.id] } : {}));
     return { versao: 2, atualizado: +(this.meta('atualizado') || 0), irmaos, chamadas };
   }
 
@@ -146,13 +148,25 @@ export class SalaPresencaMusical extends DurableObject {
       for (const t of this.sql.exec('SELECT i, dados FROM toca WHERE c = ?', ant.id)) { const d = JSON.parse(t.dados); if (d.inst) antes[t.i] = d.inst; }
       for (const x of this.sql.exec('SELECT dados FROM locais WHERE c = ?', ant.id)) { const d = JSON.parse(x.dados); if (d.nome) antesLocs.push(d.nome); }
     }
-    return { chamada: { id: c, data: ch.data || '', ocasiao: ch.ocasiao || '', local: ch.local || '', tipo: ch.tipo || 'nomes' }, irmaos, marcas, locais, toca, antes, antesLocs };
+    // todas as localidades já cadastradas (de todos os ensaios e do ministério), para escolher na lista
+    const vistas = new Map();
+    const pos = n => { n = String(n || '').replace(/\s+/g, ' ').trim(); if (n && !vistas.has(normal(n))) vistas.set(normal(n), n); };
+    for (const x of this.sql.exec('SELECT dados FROM locais')) pos(JSON.parse(x.dados).nome);
+    for (const x of this.sql.exec('SELECT dados FROM irmaos')) { const d = JSON.parse(x.dados); pos([d.cidade, d.bairro].map(v => String(v || '').trim()).filter(Boolean).join(' - ')); }
+    const todasLocs = [...vistas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+    const chamada = { id: c, data: ch.data || '', ocasiao: ch.ocasiao || '', local: ch.local || '', tipo: ch.tipo || 'nomes' };
+    // link das organistas: só as localidades e a contagem (nada do ministério)
+    if (eu.modo === 'org') return { modo: 'org', chamada, irmaos: [], marcas: {}, locais, toca: {}, antes: {}, antesLocs, todasLocs };
+    return { modo: '', chamada, irmaos, marcas, locais, toca, antes, antesLocs, todasLocs };
   }
 
   // pelo link só vale: marcar presença (desmarcar só o que o próprio aparelho marcou),
   // acrescentar alguém do ministério (sem mudar quem já está) e contar músicos por localidade
   permitidoLink(op, eu, troca) {
     if (!op || typeof op !== 'object') return null;
+    // somar/tirar músicos de uma localidade (o link das organistas só mexe no órgão)
+    if (op.t === 'l+') { if (op.c !== eu.c) return null; if (eu.modo === 'org' && normal(op.k) !== 'orgao') return null; return op; }
+    if (eu.modo === 'org') return null;
     if (op.t === 'm') {
       const i = troca[op.i] || op.i;
       if (op.c !== eu.c || !idOk(i)) return null;
@@ -201,13 +215,14 @@ export class SalaPresencaMusical extends DurableObject {
     const out = [];
     let fechar = false;
     ops.forEach(op => {
+      if (eu.modo === 'org' && op.t !== 'l' && op.t !== 'l-' && op.t !== 'c' && op.t !== 'c-' && op.t !== 'link-' && op.t !== 'tudo') return;
       if ((op.t === 'm' || op.t === 'mc' || op.t === 'l' || op.t === 'l-' || op.t === 'x') && op.c === eu.c) out.push(op.t === 'm' ? Object.assign({}, op, { meu: meuNoLink(op.pc, eu) ? 1 : 0, pc: undefined }) : op.t === 'mc' ? Object.assign({}, op, { donos: undefined, meus: (op.lista || []).filter(i => meuNoLink((op.donos || {})[i], eu)) }) : op);
       else if (op.t === 'c' && op.id === eu.c) out.push({ t: 'c', id: op.id, campos: so(op.campos, ['data', 'ocasiao', 'local', 'tipo']) });
       else if (op.t === 'i') {
         const r = this.sql.exec('SELECT dados FROM irmaos WHERE id = ?', op.id).toArray();
         if (r.length) { const d = JSON.parse(r[0].dados); out.push(GRUPOS_MIN.includes(grupoDe(d)) ? { t: 'i', id: op.id, campos: { nome: d.nome || '', cargo: d.cargo || '', cidade: d.cidade || '', bairro: d.bairro || '', grupo: grupoDe(d) } } : { t: 'i-', id: op.id }); }
       } else if (op.t === 'i-') out.push(op);
-      else if ((op.t === 'c-' && op.id === eu.c) || (op.t === 'link-' && op.c === eu.c)) fechar = true;
+      else if ((op.t === 'c-' && op.id === eu.c) || (op.t === 'link-' && op.c === eu.c && !this.sql.exec('SELECT 1 FROM links WHERE code = ?', eu.link).toArray().length)) fechar = true;
       else if (op.t === 'tudo') fechar = 'tudo';
     });
     return { out, fechar };
@@ -309,6 +324,21 @@ export class SalaPresencaMusical extends DurableObject {
         this.gravarLocal(op.c, op.id, campos, inst, op.ord);
         return { t: 'l', c: op.c, id: op.id, campos, inst, ord: op.ord };
       }
+      case 'l+': {  // soma (ou tira) músicos de um instrumento numa localidade; acha a localidade pelo nome
+        if (!idOk(op.c) || !this.existe('chamadas', op.c)) return null;
+        const nome = txt(op.nome, 120).replace(/\s+/g, ' ').trim(), k = txt(op.k, 40).trim(), d = Math.max(-999, Math.min(999, parseInt(op.d, 10) || 0));
+        if (!k || !d) return null;
+        let id = idOk(op.id) && this.sql.exec('SELECT 1 FROM locais WHERE c = ? AND id = ?', op.c, op.id).toArray().length ? op.id : null;
+        if (!id && nome) for (const x of this.sql.exec('SELECT id, dados FROM locais WHERE c = ?', op.c)) { if (normal(JSON.parse(x.dados).nome) === normal(nome)) { id = x.id; break; } }
+        if (!id) { if (!nome || !idOk(op.id) || d < 0) return null; id = op.id; }
+        const r0 = this.sql.exec('SELECT dados FROM locais WHERE c = ? AND id = ?', op.c, id).toArray();
+        const atual = r0.length ? JSON.parse(r0[0].dados) : { nome, inst: {}, ord: Date.now() };
+        const n = Math.max(0, Math.min(9999, (parseInt((atual.inst || {})[k], 10) || 0) + d));
+        const campos = r0.length ? {} : { nome, total: '' };
+        if (r0.length && String(atual.total || '').trim() !== '') campos.total = '';   // total digitado deixa de valer: soma os instrumentos
+        this.gravarLocal(op.c, id, campos, { [k]: n }, r0.length ? undefined : atual.ord);
+        return { t: 'l', c: op.c, id, campos: r0.length ? campos : { nome, total: '' }, inst: { [k]: n }, ord: r0.length ? undefined : atual.ord, pedido: op.id || null };
+      }
       case 'l-': {
         if (!idOk(op.c) || !idOk(op.id)) return null;
         this.sql.exec('DELETE FROM locais WHERE c = ? AND id = ?', op.c, op.id);
@@ -329,13 +359,15 @@ export class SalaPresencaMusical extends DurableObject {
       }
       case 'link': {  // cria (ou devolve) o link desta chamada
         if (eu.link || !idOk(op.c) || !this.existe('chamadas', op.c)) return null;
-        let r = this.sql.exec('SELECT code FROM links WHERE c = ?', op.c).toArray();
+        const modo = op.modo === 'org' ? 'org' : '';
+        let r = this.sql.exec("SELECT code FROM links WHERE c = ? AND COALESCE(modo, '') = ?", op.c, modo).toArray();
         let code = r.length ? r[0].code : null;
-        if (!code) { code = crypto.randomUUID().replace(/-/g, '').slice(0, 22); this.sql.exec('INSERT INTO links (code, c, criado) VALUES (?, ?, ?)', code, op.c, Date.now()); }
-        return { t: 'link', c: op.c, code, corr: 1 };
+        if (!code) { code = crypto.randomUUID().replace(/-/g, '').slice(0, 22); this.sql.exec('INSERT INTO links (code, c, criado, modo) VALUES (?, ?, ?, ?)', code, op.c, Date.now(), modo); }
+        return { t: 'link', c: op.c, code, modo, corr: 1 };
       }
       case 'link-': {
         if (eu.link || !idOk(op.c)) return null;
+        if (op.modo === 'org' || op.modo === '') { this.sql.exec("DELETE FROM links WHERE c = ? AND COALESCE(modo, '') = ?", op.c, op.modo); return { t: 'link-', c: op.c, modo: op.modo, corr: 1 }; }
         this.sql.exec('DELETE FROM links WHERE c = ?', op.c);
         return { t: 'link-', c: op.c, corr: 1 };
       }
@@ -351,13 +383,13 @@ export class SalaPresencaMusical extends DurableObject {
     const url = new URL(request.url);
     const email = request.headers.get('X-Email') || 'alguém';
     const codigo = request.headers.get('X-Link');
-    let c = null;
+    let c = null, modoLink = '';
     const pausado = this.meta('pausa') === '1';
     if (codigo) {   // link da chamada: confere antes de tudo (410 = desativado, 423 = tempo real desligado)
-      const r = this.sql.exec('SELECT c FROM links WHERE code = ?', codigo).toArray();
+      const r = this.sql.exec('SELECT c, modo FROM links WHERE code = ?', codigo).toArray();
       if (!r.length) return new Response('Link desativado', { status: 410 });
       if (pausado) return new Response('Tempo real desligado', { status: 423 });
-      c = r[0].c;
+      c = r[0].c; modoLink = r[0].modo === 'org' ? 'org' : '';
     } else if (url.pathname.endsWith('/estado')) {
       const acao = request.headers.get('X-Acao');
       // ligar/desligar o tempo real para todos (só quem tem acesso ao sistema chega aqui)
@@ -378,7 +410,7 @@ export class SalaPresencaMusical extends DurableObject {
     const [cliente, servidor] = Object.values(par);
     this.ctx.acceptWebSocket(servidor);
     servidor.serializeAttachment(codigo
-      ? { email: 'pelo link', link: codigo, c, cliente: txt(url.searchParams.get('cliente'), 40), desde: Date.now() }
+      ? { email: modoLink === 'org' ? 'link das organistas' : 'pelo link', link: codigo, c, modo: modoLink, cliente: txt(url.searchParams.get('cliente'), 40), desde: Date.now() }
       : { email, admin: request.headers.get('X-Admin') === '1', cliente: txt(url.searchParams.get('cliente'), 40), desde: Date.now() });
     return new Response(null, { status: 101, webSocket: cliente });
   }
@@ -468,7 +500,7 @@ export class SalaPresencaMusical extends DurableObject {
       this.espalhar({ t: 'mudou', lote: msg.lote || null, cliente: eu.cliente || null, ops: feitas, seq });
       if (feitas.some(o => o.t === 'link-')) {
         const fora = feitas.filter(o => o.t === 'link-').map(o => o.c);
-        for (const w of this.ctx.getWebSockets()) { let a = {}; try { a = w.deserializeAttachment() || {}; } catch (e) {} if (a.link && fora.includes(a.c)) { try { w.send(JSON.stringify({ t: 'fim' })); w.close(4410, 'link'); } catch (e) {} } }
+        for (const w of this.ctx.getWebSockets()) { let a = {}; try { a = w.deserializeAttachment() || {}; } catch (e) {} if (a.link && fora.includes(a.c) && !this.sql.exec('SELECT 1 FROM links WHERE code = ?', a.link).toArray().length) { try { w.send(JSON.stringify({ t: 'fim' })); w.close(4410, 'link'); } catch (e) {} } }
       }
       if (feitas.length && (await this.ctx.storage.getAlarm()) == null) await this.ctx.storage.setAlarm(Date.now() + BACKUP_MS);
     }

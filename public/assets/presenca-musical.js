@@ -487,7 +487,7 @@ function opcoesLoc(c) {
   const m = new Map(); base.forEach(i => { const l = locDoIrmao(c, i); if (l) { const k = norm(l); m.set(k, { nome: (m.get(k) || {}).nome || l, n: ((m.get(k) || {}).n || 0) + 1 }); } });
   const l = [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (FILTRO.loc && !m.has(norm(FILTRO.loc))) FILTRO.loc = '';
-  return `<option value="">Todas as localidades</option>${l.map(x => `<option value="${esc(x.nome)}"${norm(x.nome) === norm(FILTRO.loc) ? ' selected' : ''}>${esc(x.nome)} (${x.n})</option>`).join('')}`;
+  return `<option value="">Todas as localidades</option>${l.map(x => `<option value="${esc(x.nome)}"${norm(x.nome) === norm(FILTRO.loc) ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
 }
 const opcoesInst = sel => `<option value="">Não tocou</option>${[...new Set(INSTRUMENTOS.concat(instrumentosUsados(), sel ? [sel] : []))].map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
 function linhaHTML(i, n, c) {
@@ -499,7 +499,7 @@ function linhaHTML(i, n, c) {
     <span class="pm-n">${n}</span>
     <div class="pm-nm"><b>${esc(i.nome)}</b><small>${esc(locPadrao(i) || i.cargo) || '&nbsp;'}</small></div>
     <div class="pm-bt">${p ? '' : '<em class="pm-aus">Ausente</em>'}${btP}</div>
-    ${p ? `<div class="pm-toca"><select data-xi="${i.id}" aria-label="Instrumento de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${opcoesInst(t.inst || '')}</select><input data-xl="${i.id}" list="dlLocalidades" value="${esc(t.loc || locPadrao(i))}" placeholder="Localidade" aria-label="Localidade de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${trav ? `<span class="tag">${ICO('lock')}marcado por ${esc(quemMarcou(c, i.id))}</span>` : ''}</div>` : ''}
+    ${p ? `<div class="pm-toca">${ehExam(i) ? '<span class="tag">conta como organista</span>' : `<select data-xi="${i.id}" aria-label="Instrumento de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${opcoesInst(t.inst || '')}</select>`}<input data-xl="${i.id}" list="dlLocalidades" value="${esc(t.loc || locPadrao(i))}" placeholder="Localidade" aria-label="Localidade de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${trav ? `<span class="tag">${ICO('lock')}marcado por ${esc(quemMarcou(c, i.id))}</span>` : ''}</div>` : ''}
   </div>`;
   }
   return `<div class="pm-row${p ? ' v' : ''}" data-id="${i.id}">
@@ -606,6 +606,8 @@ function contagemHTML(k, c) {
 const CATS_MIN = [['Anciães', 'Ancião'], ['Diáconos', 'Diácono'], ['Cooperadores do Ofício', 'Cooperador do Ofício Ministerial'], ['Cooperadores de Jovens', 'Cooperador de Jovens e Menores'], ['Encarregados Regionais', 'Encarregado Regional'], ['Encarregados Locais', 'Encarregado Local'], ['Examinadoras', 'Examinadora']];
 let MIN_CAT = 0;
 const catDe = i => REL_MIN.findIndex(([, re]) => re.test(norm(i.cargo)));
+// examinadora presente não escolhe instrumento: conta como organista (e uma vez só no total geral)
+const ehExam = i => !!i && /examinador/.test(norm(i.cargo || ''));
 const daCat = k => DB.irmaos.filter(i => catDe(i) === k).sort(ordemNome);
 const locPadrao = i => [i.cidade, i.bairro].map(x => String(x || '').trim()).filter(Boolean).join(' - ');
 function desenharCats() {
@@ -659,17 +661,23 @@ function desenharLinhas() {
    Quem abre o link (sem login) só consegue: marcar presença do ministério, desmarcar o que
    ele mesmo marcou, acrescentar alguém do ministério (sem mudar quem já está) e contar os
    músicos por localidade. A sala (src/sala-presenca.js) confere tudo isso. */
-const urlLink = c => location.origin + '/presenca-link#' + c.link;
+const campoLink = modo => modo === 'org' ? 'linkOrg' : 'link';
+const urlLink = (c, modo) => location.origin + '/presenca-link#' + c[campoLink(modo)];
 function blocoLink(c) {
   const ao = aoVivo() && VIVO.ws && VIVO.ws.readyState === 1;
-  return `<section class="bloco"><h3><span class="bi">${ICO('pin')}</span><span>Link para quem não tem cadastro<br><small>Sem login: marca presença do ministério, acrescenta quem não está na lista e conta os músicos. Não muda nem apaga quem já está.</small></span></h3>
-    ${c.link ? `<div class="pm-link"><input readonly value="${esc(urlLink(c))}" aria-label="Link da chamada" onfocus="this.select()">
-      <button type="button" class="primary" onclick="copiarLink()">${ICO('copy')}Copiar</button>
-      ${navigator.share ? `<button type="button" onclick="compartilharLink()">${ICO('arrow-right')}Enviar</button>` : ''}
-      <button type="button" class="danger" onclick="desativarLink()">${ICO('x')}Desativar</button></div>
-      <div class="dica" style="margin:8px 0 0">Quem estiver com o link aberto aparece em “Ao vivo” como “pelo link”. Desativando, o link para de funcionar na hora.</div>`
-    : `<div class="linha-b" style="margin-top:0"><button type="button" class="primary" onclick="criarLink()"${ao ? '' : ' disabled title="Precisa estar ao vivo (com internet)"'}>${ICO('plus')}Criar link desta chamada</button></div>`}
+  const caixa = (modo, titulo, sub, criar) => {
+    const tem = c[campoLink(modo)], m = modo ? `'${modo}'` : `''`;
+    return `<section class="bloco"><h3><span class="bi">${ICO(modo ? 'music' : 'pin')}</span><span>${titulo}<br><small>${sub}</small></span></h3>
+    ${tem ? `<div class="pm-link"><input readonly value="${esc(urlLink(c, modo))}" aria-label="${esc(titulo)}" onfocus="this.select()">
+      <button type="button" class="primary" onclick="copiarLink(${m})">${ICO('copy')}Copiar</button>
+      ${navigator.share ? `<button type="button" onclick="compartilharLink(${m})">${ICO('arrow-right')}Enviar</button>` : ''}
+      <button type="button" class="danger" onclick="desativarLink(${m})">${ICO('x')}Desativar</button></div>
+      <div class="dica" style="margin:8px 0 0">Quem estiver com o link aberto aparece em “Ao vivo”. Desativando, o link para de funcionar na hora.</div>`
+    : `<div class="linha-b" style="margin-top:0"><button type="button" class="primary" onclick="criarLink(${m})"${ao ? '' : ' disabled title="Precisa estar ao vivo (com internet)"'}>${ICO('plus')}${criar}</button></div>`}
   </section>`;
+  };
+  return caixa('', 'Link para quem não tem cadastro', 'Sem login: marca presença do ministério, acrescenta quem não está na lista e lança os músicos. Não muda nem apaga quem já está.', 'Criar link desta chamada')
+    + (c.tipo === 'regional' ? caixa('org', 'Link das organistas', 'Só para as irmãs: escolhem a localidade e lançam as organistas. Não vê nem mexe no ministério nem nos outros instrumentos.', 'Criar link das organistas') : '');
 }
 function enviarOpsDiretas(ops) {
   if (!(aoVivo() && VIVO.ws && VIVO.ws.readyState === 1 && VIVO.abriu)) { UI.toast(VIVO.pausa ? 'Para isso ligue o tempo real (está desligado).' : 'Para isso é preciso estar ao vivo (com internet).', 'error'); return false; }
@@ -678,20 +686,20 @@ function enviarOpsDiretas(ops) {
   VIVO.fila.push(lote); gravarFila(); VIVO.ws.send(JSON.stringify(Object.assign({ t: 'ops' }, lote)));
   return true;
 }
-function criarLink() { const c = CHAM(); if (c) enviarOpsDiretas([{ t: 'link', c: c.id }]); }
-async function desativarLink() {
-  const c = CHAM(); if (!c || !c.link) return;
-  if (!(await UI.confirm('Desativar o link?', 'Quem estiver com ele aberto não consegue mais marcar nada. Dá para criar outro depois (com outro endereço).', { ok: 'Desativar', danger: true }))) return;
-  enviarOpsDiretas([{ t: 'link-', c: c.id }]);
+function criarLink(modo) { const c = CHAM(); if (c) enviarOpsDiretas([{ t: 'link', c: c.id, modo: modo || '' }]); }
+async function desativarLink(modo) {
+  const c = CHAM(); if (!c || !c[campoLink(modo)]) return;
+  if (!(await UI.confirm(modo === 'org' ? 'Desativar o link das organistas?' : 'Desativar o link?', 'Quem estiver com ele aberto não consegue mais lançar nada. Dá para criar outro depois (com outro endereço).', { ok: 'Desativar', danger: true }))) return;
+  enviarOpsDiretas([{ t: 'link-', c: c.id, modo: modo || '' }]);
 }
-async function copiarLink() {
-  const c = CHAM(); if (!c || !c.link) return;
-  try { await navigator.clipboard.writeText(urlLink(c)); UI.toast('Link copiado. Mande para quem vai ajudar na chamada.', 'ok'); }
-  catch (e) { const i = document.querySelector('.pm-link input'); if (i) { i.focus(); i.select(); } UI.toast('Selecione o link e copie.', 'info'); }
+async function copiarLink(modo) {
+  const c = CHAM(); if (!c || !c[campoLink(modo)]) return;
+  try { await navigator.clipboard.writeText(urlLink(c, modo)); UI.toast(modo === 'org' ? 'Link das organistas copiado.' : 'Link copiado. Mande para quem vai ajudar na chamada.', 'ok'); }
+  catch (e) { const i = document.querySelectorAll('.pm-link input')[modo === 'org' && c.link ? 1 : 0]; if (i) { i.focus(); i.select(); } UI.toast('Selecione o link e copie.', 'info'); }
 }
-function compartilharLink() {
-  const c = CHAM(); if (!c || !c.link) return;
-  navigator.share({ title: 'Lista de presença · ' + (c.ocasiao || 'Ensaio Regional'), text: `Lista de presença do ${c.ocasiao || 'Ensaio Regional'} (${dataBR(c.data)}):`, url: urlLink(c) }).catch(() => {});
+function compartilharLink(modo) {
+  const c = CHAM(); if (!c || !c[campoLink(modo)]) return;
+  navigator.share({ title: (modo === 'org' ? 'Organistas · ' : 'Lista de presença · ') + (c.ocasiao || 'Ensaio Regional'), text: modo === 'org' ? `Lançamento das organistas do ${c.ocasiao || 'Ensaio Regional'} (${dataBR(c.data)}):` : `Lista de presença do ${c.ocasiao || 'Ensaio Regional'} (${dataBR(c.data)}):`, url: urlLink(c, modo) }).catch(() => {});
 }
 
 /* ---------- tipo de lista e grupos da chamada ---------- */
@@ -1150,7 +1158,7 @@ function relDados(c) {
   });
   // quem é do ministério e tocou entra no instrumento (e conta uma vez só no total geral)
   const pres = minPresentes(c); let semInst = 0;
-  pres.forEach(p => { if (!p.inst) { semInst++; return; } if (norm(p.inst) === 'orgao') org++; else { conta(p.inst, 1); mus++; } });
+  pres.forEach(p => { if (ehExam(p.i)) { org++; return; } if (!p.inst) { semInst++; return; } if (norm(p.inst) === 'orgao') org++; else { conta(p.inst, 1); mus++; } });
   const inst = relLinhas(soma, nomes);
   const base = inst.reduce((a, r) => a + r.n, 0), fam = f => inst.filter(r => r.fam === f).reduce((a, r) => a + r.n, 0);
   const pct = f => base ? Math.round(fam(f) * 100 / base) + '%' : '';
@@ -1171,9 +1179,10 @@ function locDados(c) {
   });
   minPresentes(c).forEach(p => {
     const x = pega(p.loc); x.min.push(p);
-    if (p.inst) { if (norm(p.inst) === 'orgao') x.org++; else { conta(x, p.inst, 1); x.mus++; } }
+    if (ehExam(p.i)) x.org++;
+    else if (p.inst) { if (norm(p.inst) === 'orgao') x.org++; else { conta(x, p.inst, 1); x.mus++; } }
   });
-  return [...mapa.values()].map(x => Object.assign(x, { inst: relLinhas(x.soma, x.nomes).filter(r => r.n), semInst: x.min.filter(p => !p.inst).length }))
+  return [...mapa.values()].map(x => Object.assign(x, { inst: relLinhas(x.soma, x.nomes).filter(r => r.n), semInst: x.min.filter(p => !p.inst && !ehExam(p.i)).length }))
     .map(x => Object.assign(x, { total: x.mus + x.org + x.semInst }))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
@@ -1283,7 +1292,7 @@ function locaisHTML(c, so) {
     return `<section class="lc"><div class="tab">${esc(x.nome)}</div><div class="lc-box">
   <div class="lc-num"><div><span>Músicos</span><b>${x.mus}</b></div><div><span>Organistas</span><b>${x.org}</b></div><div><span>Ministério</span><b>${x.min.length}</b></div><div class="g"><span>Total</span><b>${x.total}</b></div></div>
   <div class="lc-cols">${linhas ? `<table class="lc-t"><colgroup><col><col style="width:14mm"></colgroup>${linhas}</table>` : '<p class="lc-vz">Nenhum músico ou organista lançado.</p>'}
-  <div class="lc-min"><h4>Ministério presente</h4>${mins.length ? `<ul>${mins.map(p => `<li><b>${esc(p.i.nome)}</b><span>${esc(p.i.cargo)}${p.inst ? ' · ' + esc(p.inst) : ''}</span></li>`).join('')}</ul>` : '<p class="lc-vz">Ninguém do ministério desta localidade.</p>'}</div></div>
+  <div class="lc-min"><h4>Ministério presente</h4>${mins.length ? `<ul>${mins.map(p => `<li><b>${esc(p.i.nome)}</b><span>${esc(p.i.cargo)}${ehExam(p.i) ? ' · organista' : p.inst ? ' · ' + esc(p.inst) : ''}</span></li>`).join('')}</ul>` : '<p class="lc-vz">Ninguém do ministério desta localidade.</p>'}</div></div>
 </div></section>`;
   }).join('');
   const css = REL_CSS + `
@@ -1497,7 +1506,7 @@ function qcLado() {
   const c = CHAM(), ca = document.getElementById('qcCargos'), fe = document.getElementById('qcFeed'); if (!c || (!ca && !fe)) return;
   if (ca) ca.innerHTML = CATS_MIN.map(([nm], k) => { const t = daCat(k), v = t.filter(i => c.marcas[i.id] === 'v').length; return `<button type="button" onclick="escolherCat(${k});document.getElementById('pmCats').scrollIntoView({block:'center',behavior:'smooth'})"><span>${esc(nm)}</span><b>${v} / ${t.length}</b></button>`; }).join('');
   if (fe) fe.innerHTML = QC.feed.length ? QC.feed.map(id => { const i = DB.irmaos.find(x => x.id === id); if (!i) return ''; const p = c.marcas[id] === 'v', t = (c.toca || {})[id] || {};
-    return `<div class="${p ? '' : 'tirado'}"><span class="ck">${p ? ICO('check') : ''}</span><span><b>${esc(i.nome)}</b><small>${esc([i.cargo, p ? (t.inst || 'não tocou') : 'tirado', locDoIrmao(c, i)].filter(Boolean).join(' · '))}</small></span>${p && podeMexer(c, id) ? `<button type="button" onclick="qcDesfazer('${id}')">desfazer</button>` : ''}</div>`; }).join('') : '<p class="dica" style="margin:0">Quem você marcar aparece aqui, com o instrumento.</p>';
+    return `<div class="${p ? '' : 'tirado'}"><span class="ck">${p ? ICO('check') : ''}</span><span><b>${esc(i.nome)}</b><small>${esc([i.cargo, p ? (ehExam(i) ? 'organista' : (t.inst || 'não tocou')) : 'tirado', locDoIrmao(c, i)].filter(Boolean).join(' · '))}</small></span>${p && podeMexer(c, id) ? `<button type="button" onclick="qcDesfazer('${id}')">desfazer</button>` : ''}</div>`; }).join('') : '<p class="dica" style="margin:0">Quem você marcar aparece aqui, com o instrumento.</p>';
 }
 function qcMarcar(id) {
   const c = CHAM(); if (!c) return;
@@ -1523,6 +1532,7 @@ function qcInstDesenhar() {
   const el = document.getElementById('qcInst'), c = CHAM(); if (!el || !c) return;
   const id = QC.ult, i = id && DB.irmaos.find(x => x.id === id);
   if (!i || c.marcas[id] !== 'v') { el.hidden = true; el.innerHTML = ''; return; }
+  if (ehExam(i)) { el.hidden = false; el.innerHTML = `<p>${ICO('check')}<b>${esc(i.nome)}</b> está presente. Examinadora conta como organista.</p>`; return; }
   const atual = ((c.toca || {})[id] || {}).inst || '', { l, doAnt } = qcOpcoes(c, id), pode = podeMexer(c, id);
   el.hidden = false;
   el.innerHTML = `<p>${ICO('check')}<b>${esc(i.nome)}</b> está presente. Tocou?${doAnt ? ` <span class="tag">último ensaio: ${esc(doAnt)}</span>` : ''}</p>
@@ -1530,7 +1540,7 @@ function qcInstDesenhar() {
       <select data-qci-s aria-label="Outro instrumento"${pode ? '' : ' disabled'}><option value="">outro…</option>${[...new Set(INSTRUMENTOS.concat(instrumentosUsados()))].filter(x => !l.includes(x)).map(x => `<option${x === atual ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`;
 }
 function qcInst(x) {
-  const id = QC.ult, c = CHAM(); if (!id || !c || c.marcas[id] !== 'v') return;
+  const id = QC.ult, c = CHAM(); if (!id || !c || c.marcas[id] !== 'v' || ehExam(DB.irmaos.find(y => y.id === id))) return;
   setToca(id, 'inst', x); qcInstDesenhar(); qcLado();
   const r = document.querySelector(`.pm-row[data-id="${id}"] [data-xi]`); if (r) r.value = x;
   const q = document.getElementById('qc'); if (q) q.focus({ preventScroll: true });
@@ -1604,7 +1614,7 @@ function musTotais(c) {
   const g = document.getElementById('psTot'); if (g) g.textContent = c.locais.reduce((a, l) => a + totalLocal(l), 0);
   document.querySelectorAll('[data-tn]').forEach(b => { const l = LOC(b.dataset.tl); if (l && b.tagName !== 'INPUT') { const v = +l.inst[b.dataset.tn] || 0; b.textContent = v; b.closest('.pm-tile').classList.toggle('z', !v); } });
   document.querySelectorAll('[data-ctt]').forEach(t => { const l = LOC(t.dataset.ctt); if (l) t.textContent = totalLocal(l); });
-  document.querySelectorAll('#ctSel option').forEach(o => { const l = LOC(o.value); if (l) o.textContent = `${l.nome || 'Sem nome'} — ${totalLocal(l)}`; });
+  document.querySelectorAll('#ctSel option').forEach(o => { const l = LOC(o.value); if (l) o.textContent = l.nome || 'Sem nome'; });
 }
 function desenharMusicos(c, el, forcar) {
   if (!el) return;
@@ -1637,7 +1647,7 @@ function desenharContador(c, el, forcar) {
   el.dataset.assin = assin;
   const ordF = ['c', 'm', 'b', 'x', 'o'];
   semPular(() => { el.innerHTML = `<div class="pm-ct">
-    <div class="pm-ct-locs">${vis.length ? `<select id="ctSel" aria-label="Localidade">${vis.map(x => `<option value="${x.id}"${x.id === CT_LOC ? ' selected' : ''}>${esc(x.nome || 'Sem nome')} — ${totalLocal(x)}</option>`).join('')}</select>` : ''}
+    <div class="pm-ct-locs">${vis.length ? `<select id="ctSel" aria-label="Localidade">${vis.map(x => `<option value="${x.id}"${x.id === CT_LOC ? ' selected' : ''}>${esc(x.nome || 'Sem nome')}</option>`).join('')}</select>` : ''}
       <input id="ctNova" list="dlLocalidades" placeholder="+ Nova localidade e Enter" autocomplete="off" aria-label="Nova localidade" value="${esc(DIGITANDO.ctNova)}"></div>
     ${l ? `<div class="pm-ct-h"><b>${esc(l.nome || 'Sem nome')}</b><span>total <b data-ctt="${l.id}">${totalLocal(l)}</b></span></div>
     ${ordF.map(f => { const ks = cols.filter(k => famInst(k) === f); return ks.length ? `<div class="pm-ct-f">${FAM_NOME[f]}</div><div class="pm-ct-g">${ks.map(k => { const v = +l.inst[k] || 0; return `<div class="pm-tile${v ? '' : ' z'}"><span>${esc(k)}</span><b data-tl="${l.id}" data-tn="${esc(k)}" role="button" tabindex="0" title="Toque para digitar">${v}</b><div class="pm-tile-b"><button type="button" data-ct="-1" data-l="${l.id}" data-k="${esc(k)}" aria-label="Menos ${esc(k)}">−</button><button type="button" data-ct="1" data-l="${l.id}" data-k="${esc(k)}" aria-label="Mais ${esc(k)}">+</button></div></div>`; }).join('')}</div>` : ''; }).join('')}
@@ -1789,8 +1799,8 @@ function aplicarOp(db, op) {
     }
     case 'l-': { const c = ch(op.c); if (!c) return; const k = c.locais.findIndex(x => x.id === op.id); if (k >= 0) c.locais.splice(k, 1); return; }
     case 'x': { const c = ch(op.c); if (!c) return; c.toca = c.toca || {}; if (op.inst || op.loc) c.toca[op.i] = { inst: op.inst || '', loc: op.loc || '' }; else delete c.toca[op.i]; return; }
-    case 'link': { const c = ch(op.c); if (c) c.link = op.code; return; }
-    case 'link-': { const c = ch(op.c); if (c) delete c.link; return; }
+    case 'link': { const c = ch(op.c); if (c) c[op.modo === 'org' ? 'linkOrg' : 'link'] = op.code; return; }
+    case 'link-': { const c = ch(op.c); if (c) { if (op.modo !== 'org') delete c.link; if (op.modo !== '') delete c.linkOrg; } return; }
     case 'c-': { const k = db.chamadas.findIndex(c => c.id === op.id); if (k >= 0) db.chamadas.splice(k, 1); return; }
   }
 }

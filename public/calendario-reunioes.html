@@ -579,7 +579,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 
 /* ===== meses em azul e preto (padrão): todos os dias, tabela ocupando a folha ===== */
 .dias.v3{display:flex;flex-direction:column;border:1pt solid #1f3864;border-radius:1mm;overflow:hidden;margin-top:1mm}
-.dias.v3 .r3{display:grid;grid-template-columns:2.6em 6.4em 1fr;flex:1 1 auto;background:#dce6f1;border-bottom:0;color:#000;min-height:0}
+.dias.v3 .r3{display:grid;grid-template-columns:2.6em 6.4em 1fr;flex:1 0 auto;background:#dce6f1;border-bottom:0;color:#000;min-height:auto}
 .dias.v3 .r3.par{background:#fff}
 .dias.v3 .r3.par>div+div{border-left-color:#dce6f1}
 .dias.v3 .r3:last-child{border-bottom:0}
@@ -934,7 +934,7 @@ function servMes(e){
 const SEMX=['DOMINGO','SEGUNDA','TERÇA','QUARTA','QUINTA','SEXTA','SÁBADO'];
 function paginaMesAzul(m){
   const y=+S.meta.ano,n=new Date(y,m+1,0).getDate(),ff={};feriadosFull(y).forEach(f=>{(ff[f.k]=ff[f.k]||[]).push(f)});
-  let rows='<div class="r3 cab3"><div>DIA</div><div>SEMANA</div><div>REUNIÕES</div></div>';
+  let rows='';
   for(let d=1;d<=n;d++){
     const w=new Date(y,m,d).getDay(),k=kk(m,d),fs=ff[k]||[];
     const es=(S.dias[k]||[]).map((e,i)=>[e,i]).sort((a,b)=>minutos(a[0].h)-minutos(b[0].h)||a[1]-b[1]).map(x=>x[0]);
