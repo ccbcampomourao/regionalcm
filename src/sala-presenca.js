@@ -80,6 +80,10 @@ export class SalaPresencaMusical extends DurableObject {
       // quem marcou (pelo link): só quem marcou pelo link pode desmarcar a própria marcação
       try { this.sql.exec("ALTER TABLE marcas ADD COLUMN por TEXT DEFAULT ''"); } catch (e) { /* já tem */ }
       this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+      // localidade criada ao mesmo tempo por dois aparelhos com o mesmo nome: a segunda vira "apelido" da primeira
+      this.sql.exec('CREATE TABLE IF NOT EXISTS alias (c TEXT NOT NULL, de TEXT NOT NULL, para TEXT NOT NULL, PRIMARY KEY (c, de))');
+      // lotes já gravados: se o aparelho mandar de novo (caiu a internet antes da confirmação), não soma duas vezes
+      this.sql.exec('CREATE TABLE IF NOT EXISTS lotes (id TEXT PRIMARY KEY, em INTEGER)');
       if (!this.meta('iniciado')) {
         // primeira vez: começa com a lista que já estava salva na nuvem
         try { this.importar(JSON.parse(await carregarListaJSON(env, REGIAO, ARQ + '.json'))); } catch (e) { /* ainda não havia lista */ }
@@ -242,6 +246,10 @@ export class SalaPresencaMusical extends DurableObject {
     this.sql.exec('INSERT INTO locais (c, id, dados) VALUES (?, ?, ?) ON CONFLICT(c, id) DO UPDATE SET dados = excluded.dados', c, id, JSON.stringify(d));
   }
 
+  // localidades: apelido (criada junto com outra de mesmo nome) -> a que ficou valendo
+  localDe(c, id) { const r = this.sql.exec('SELECT para FROM alias WHERE c = ? AND de = ?', c, id).toArray(); return r.length ? r[0].para : id; }
+  temLocal(c, id) { return this.sql.exec('SELECT 1 FROM locais WHERE c = ? AND id = ?', c, id).toArray().length > 0; }
+  localPorNome(c, nome) { const n = normal(nome); if (!n) return null; for (const x of this.sql.exec('SELECT id, dados FROM locais WHERE c = ? ORDER BY rowid', c)) { if (normal(JSON.parse(x.dados).nome) === n) return x.id; } return null; }
   existe(tab, id) { return this.sql.exec(`SELECT 1 FROM ${tab} WHERE id = ?`, id).toArray().length > 0; }
   mesclar(tab, id, campos) {
     const r = this.sql.exec(`SELECT dados FROM ${tab} WHERE id = ?`, id).toArray();
@@ -321,28 +329,66 @@ export class SalaPresencaMusical extends DurableObject {
         const campos = so(op.campos, CAMPOS_L);
         const inst = {};
         if (op.inst && typeof op.inst === 'object') Object.keys(op.inst).slice(0, 80).forEach(k => { inst[txt(k, 40)] = Math.max(0, Math.min(9999, parseInt(op.inst[k], 10) || 0)); });
-        this.gravarLocal(op.c, op.id, campos, inst, op.ord);
-        return { t: 'l', c: op.c, id: op.id, campos, inst, ord: op.ord };
+        const id = this.localDe(op.c, op.id);
+        if (!this.temLocal(op.c, id)) {
+          // localidade nova com o nome de uma que já existe (dois aparelhos criaram juntos): junta na que já existe,
+          // somando o que veio (para quem criou, a localidade começava do zero)
+          const mesma = campos.nome ? this.localPorNome(op.c, campos.nome) : null;
+          if (mesma) {
+            this.sql.exec('INSERT OR REPLACE INTO alias (c, de, para) VALUES (?, ?, ?)', op.c, op.id, mesma);
+            const atual = JSON.parse(this.sql.exec('SELECT dados FROM locais WHERE c = ? AND id = ?', op.c, mesma).toArray()[0].dados);
+            const soma = {}; Object.keys(inst).forEach(k => { soma[k] = Math.min(9999, (parseInt((atual.inst || {})[k], 10) || 0) + inst[k]); });
+            this.gravarLocal(op.c, mesma, {}, soma);
+            return { t: 'l', c: op.c, id: mesma, campos: {}, inst: soma, pedido: op.id, soma: 1 };
+          }
+          // mudança numa localidade que não existe mais (foi tirada ou juntada): não recria uma sem nome
+          if (!('nome' in campos)) return null;
+        }
+        this.gravarLocal(op.c, id, campos, inst, op.ord);
+        return id === op.id ? { t: 'l', c: op.c, id, campos, inst, ord: op.ord } : { t: 'l', c: op.c, id, campos, inst, pedido: op.id };
       }
       case 'l+': {  // soma (ou tira) músicos de um instrumento numa localidade; acha a localidade pelo nome
         if (!idOk(op.c) || !this.existe('chamadas', op.c)) return null;
         const nome = txt(op.nome, 120).replace(/\s+/g, ' ').trim(), k = txt(op.k, 40).trim(), d = Math.max(-999, Math.min(999, parseInt(op.d, 10) || 0));
         if (!k || !d) return null;
-        let id = idOk(op.id) && this.sql.exec('SELECT 1 FROM locais WHERE c = ? AND id = ?', op.c, op.id).toArray().length ? op.id : null;
-        if (!id && nome) for (const x of this.sql.exec('SELECT id, dados FROM locais WHERE c = ?', op.c)) { if (normal(JSON.parse(x.dados).nome) === normal(nome)) { id = x.id; break; } }
-        if (!id) { if (!nome || !idOk(op.id) || d < 0) return null; id = op.id; }
+        const pedido = idOk(op.id) ? op.id : null, viaAlias = pedido ? this.localDe(op.c, pedido) : null;
+        let id = viaAlias && this.temLocal(op.c, viaAlias) ? viaAlias : null;
+        if (!id && nome) { id = this.localPorNome(op.c, nome); if (id && pedido && id !== pedido) this.sql.exec('INSERT OR REPLACE INTO alias (c, de, para) VALUES (?, ?, ?)', op.c, pedido, id); }
+        if (!id) { if (!nome || !pedido || d < 0) return null; id = pedido; }
         const r0 = this.sql.exec('SELECT dados FROM locais WHERE c = ? AND id = ?', op.c, id).toArray();
         const atual = r0.length ? JSON.parse(r0[0].dados) : { nome, inst: {}, ord: Date.now() };
         const n = Math.max(0, Math.min(9999, (parseInt((atual.inst || {})[k], 10) || 0) + d));
         const campos = r0.length ? {} : { nome, total: '' };
         if (r0.length && String(atual.total || '').trim() !== '') campos.total = '';   // total digitado deixa de valer: soma os instrumentos
         this.gravarLocal(op.c, id, campos, { [k]: n }, r0.length ? undefined : atual.ord);
-        return { t: 'l', c: op.c, id, campos: r0.length ? campos : { nome, total: '' }, inst: { [k]: n }, ord: r0.length ? undefined : atual.ord, pedido: op.id || null };
+        return { t: 'l', c: op.c, id, campos: r0.length ? campos : { nome, total: '' }, inst: { [k]: n }, ord: r0.length ? undefined : atual.ord, pedido: op.id || null, soma: 1 };
+      }
+      case 'lj': {  // junta localidades repetidas (mesmo nome) de uma chamada: soma tudo na mais antiga
+        if (eu.link || !idOk(op.c) || !this.existe('chamadas', op.c)) return null;
+        const grupos = new Map();
+        for (const x of this.sql.exec('SELECT id, dados FROM locais WHERE c = ? ORDER BY rowid', op.c)) { const d = JSON.parse(x.dados), n = normal(d.nome); if (!n) continue; (grupos.get(n) || grupos.set(n, []).get(n)).push({ id: x.id, d }); }
+        const out = [];
+        grupos.forEach(g => {
+          if (g.length < 2) return;
+          const [a, ...resto] = g, inst = Object.assign({}, a.d.inst || {});
+          resto.forEach(b => { Object.keys(b.d.inst || {}).forEach(k => { inst[k] = Math.min(9999, (parseInt(inst[k], 10) || 0) + (parseInt(b.d.inst[k], 10) || 0)); }); });
+          this.gravarLocal(op.c, a.id, String(a.d.total || '').trim() !== '' ? { total: '' } : {}, inst);
+          out.push({ t: 'l', c: op.c, id: a.id, campos: {}, inst, soma: 1 });
+          resto.forEach(b => {
+            this.sql.exec('DELETE FROM locais WHERE c = ? AND id = ?', op.c, b.id);
+            this.sql.exec('INSERT OR REPLACE INTO alias (c, de, para) VALUES (?, ?, ?)', op.c, b.id, a.id);
+            this.sql.exec('UPDATE alias SET para = ? WHERE c = ? AND para = ?', a.id, op.c, b.id);
+            out.push({ t: 'l-', c: op.c, id: b.id, para: a.id });
+          });
+        });
+        return out.length ? out : null;
       }
       case 'l-': {
         if (!idOk(op.c) || !idOk(op.id)) return null;
-        this.sql.exec('DELETE FROM locais WHERE c = ? AND id = ?', op.c, op.id);
-        return { t: 'l-', c: op.c, id: op.id };
+        const id = this.localDe(op.c, op.id);
+        this.sql.exec('DELETE FROM locais WHERE c = ? AND id = ?', op.c, id);
+        this.sql.exec('DELETE FROM alias WHERE c = ? AND (de = ? OR para = ?)', op.c, id, id);
+        return { t: 'l-', c: op.c, id };
       }
       case 'x': {   // Ensaio Regional: instrumento/localidade de quem é do ministério (vazio = tira)
         if (!idOk(op.c) || !idOk(op.i) || !this.existe('chamadas', op.c)) return null;
@@ -479,21 +525,30 @@ export class SalaPresencaMusical extends DurableObject {
 
     if (msg.t === 'ops' && Array.isArray(msg.ops)) {
       if (this.meta('pausa') === '1') return;   // desligado: nada é gravado (fica esperando no aparelho)
+      // o mesmo lote de novo (a confirmação se perdeu e o aparelho reenviou): só confirma, sem gravar outra vez
+      const lote = typeof msg.lote === 'string' ? msg.lote.slice(0, 40) : '';
+      if (lote && this.sql.exec('SELECT 1 FROM lotes WHERE id = ?', lote).toArray().length) {
+        try { ws.send(JSON.stringify({ t: 'mudou', lote, cliente: eu.cliente || null, ops: [], seq: this.seq() })); } catch (e) {}
+        return;
+      }
       const feitas = [];
       let seq = this.seq();
       this.ctx.storage.transactionSync(() => {
         msg.ops.slice(0, 2000).forEach(op => {
-          const ok = op.corr ? op : this.aplicar(op, !!msg.off, eu); if (!ok) return;
-          seq++;
-          const reg = Object.assign(ok, { seq, por: eu.email || '' });
-          // a troca da lista inteira não fica no histórico (é grande): quem voltar recebe "tudo"
-          this.sql.exec('INSERT INTO log (seq, op) VALUES (?, ?)', seq, JSON.stringify(ok.t === 'tudo' ? { t: 'nada', seq } : reg));
-          feitas.push(reg);
+          const res = op.corr ? op : this.aplicar(op, !!msg.off, eu); if (!res) return;
+          (Array.isArray(res) ? res : [res]).forEach(ok => {
+            seq++;
+            const reg = Object.assign(ok, { seq, por: eu.email || '' });
+            // a troca da lista inteira não fica no histórico (é grande): quem voltar recebe "tudo"
+            this.sql.exec('INSERT INTO log (seq, op) VALUES (?, ?)', seq, JSON.stringify(ok.t === 'tudo' ? { t: 'nada', seq } : reg));
+            feitas.push(reg);
+          });
         });
         if (feitas.some(o => o.t === 'tudo')) this.sql.exec('DELETE FROM log');
         this.setMeta('seq', seq);
         if (feitas.length) { this.setMeta('atualizado', Date.now()); this.setMeta('ultimoPor', eu.email || ''); }
         if (seq % 200 === 0) this.sql.exec('DELETE FROM log WHERE seq <= ?', seq - MAX_LOG);
+        if (lote) { this.sql.exec('INSERT OR IGNORE INTO lotes (id, em) VALUES (?, ?)', lote, Date.now()); if (seq % 50 === 0) this.sql.exec('DELETE FROM lotes WHERE em < ?', Date.now() - 3 * 86400000); }
       });
       // confirma para quem mandou (mesmo se nada valeu) e repassa para todos
       // quem criou/desativou o link só interessa a quem tem cadastro

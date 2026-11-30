@@ -797,8 +797,8 @@ function mudarInst(id, inst, n) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-acao]'); if (!b) return;
   const id = b.dataset.l, k = b.dataset.k, l = LOC(id);
-  if (b.dataset.acao === 'mais' && l) mudarInst(id, k, (l.inst[k] || 0) + 1);
-  else if (b.dataset.acao === 'menos' && l) mudarInst(id, k, (l.inst[k] || 0) - 1);
+  if (b.dataset.acao === 'mais' && l) somarInst(id, k, 1);
+  else if (b.dataset.acao === 'menos' && l) somarInst(id, k, -1);
   else if (b.dataset.acao === 'tirarLocal') tirarLocal(id);
   else if (b.dataset.acao === 'pdfLocal' && l) gerarLocaisPDF(l.nome);
 });
@@ -1377,7 +1377,21 @@ function atualizarPassos(c) {
   const so = document.getElementById('pmSoma');
   if (so) so.innerHTML = `<span><small>Músicos</small><b>${d.mus}</b></span><span><small>Organistas</small><b>${d.org}</b></span><span><small>Ministério</small><b>${d.minT}</b></span><span class="g"><small>Total geral</small><b>${d.geral}</b></span>`;
 }
+// localidades repetidas (mesmo nome) numa chamada: pede para a sala juntar (uma vez, de forma segura)
+const JUNTADAS = new Set();
+function juntarRepetidas(c) {
+  if (!c || c.tipo !== 'regional' || JUNTADAS.has(c.id) || !(aoVivo() && VIVO.ws && VIVO.ws.readyState === 1 && VIVO.abriu && !VIVO.pausa)) return;
+  const vistos = new Set(); let rep = false;
+  (c.locais || []).forEach(l => { const n = norm(l.nome); if (!n) return; if (vistos.has(n)) rep = true; vistos.add(n); });
+  if (!rep) return;
+  JUNTADAS.add(c.id);
+  enviarAgora();
+  const lote = { lote: novoId(), ops: [{ t: 'lj', c: c.id }], off: false };
+  VIVO.fila.push(lote); gravarFila(); VIVO.ws.send(JSON.stringify(Object.assign({ t: 'ops' }, lote)));
+  UI.toast('Havia localidades repetidas com o mesmo nome: foram juntadas numa só (os números foram somados).', { type: 'info', duration: 7000 });
+}
 function desenharRegional(c, el) {
+  setTimeout(() => juntarRepetidas(c), 0);
   const k = contar(c), n = passoDe(c);
   el.innerHTML = `
   <section class="heroi heroi-reg">
@@ -1565,7 +1579,8 @@ let MUS_MODO = (() => { try { return localStorage.getItem(KEY + '_musmodo') || '
 let CT_LOC = null; const COLS_EXTRA = {}; const DIGITANDO = { plNova: '', ctNova: '', hinoIn: '' };
 document.addEventListener('input', e => { if (e.target.id in DIGITANDO) DIGITANDO[e.target.id] = e.target.value; });
 const ABREV = { 'Violino': 'Vl', 'Viola': 'Va', 'Violoncelo': 'Vc', 'Flauta': 'Fl', 'Clarinete': 'Cl', 'Clarinete Alto': 'Cl.A', 'Clarinete Baixo': 'Cl.B', 'Oboé': 'Ob', "Oboé d'Amore": 'Ob.A', 'Corne Inglês': 'C.I', 'Fagote': 'Fg', 'Saxofone Soprano': 'Sx.S', 'Saxofone Alto': 'Sx.A', 'Saxofone Tenor': 'Sx.T', 'Saxofone Barítono': 'Sx.B', 'Saxofone Baixo': 'Sx.Bx', 'Trompete': 'Tpt', 'Cornet': 'Cor', 'Flugelhorn': 'Flg', 'Trompa': 'Tpa', 'Trombone': 'Tbn', 'Trombonito': 'Tbt', 'Euphonium': 'Euf', 'Tuba': 'Tba', 'Acordeon': 'Acd', 'Órgão': 'Org' };
-const COLS_BASE = ['Violino', 'Viola', 'Violoncelo', 'Flauta', 'Clarinete', 'Saxofone Alto', 'Saxofone Tenor', 'Trompete', 'Trombone', 'Euphonium', 'Tuba', 'Órgão'];
+// todos os instrumentos aparecem sempre (não precisa ir acrescentando)
+const COLS_BASE = INSTRUMENTOS;
 function famInst(k) { if (norm(k) === 'orgao') return 'o'; const r = REL_INST.find(([, al]) => al.some(a => norm(a) === norm(k))); return r ? (r[2] || 'x') : 'x'; }
 const FAM_NOME = { c: 'Cordas', m: 'Madeiras', b: 'Metais', x: 'Outros', o: 'Órgão' };
 function colunasMus(c) {
@@ -1583,7 +1598,7 @@ function musBar(c) {
   const cols = colunasMus(c), outros = [...new Set(INSTRUMENTOS.concat(instrumentosUsados()))].filter(x => !cols.includes(x));
   el.innerHTML = `${faltam ? `<button type="button" class="primary" onclick="copiarLocais()">${ICO('copy')}Copiar ${faltam} ${faltam === 1 ? 'localidade' : 'localidades'} do último ensaio</button>` : ''}
     <div class="pm-busca">${ICO('search')}<input id="buscaLocais" type="search" placeholder="Procurar localidade…" value="${esc(FILTRO.locMus || '')}" aria-label="Procurar localidade"></div>
-    ${MUS_MODO === 'planilha' ? `<select id="addCol" aria-label="Acrescentar instrumento"><option value="">+ Instrumento</option>${outros.map(x => `<option>${esc(x)}</option>`).join('')}</select>` : ''}
+    ${MUS_MODO === 'planilha' && outros.length ? `<select id="addCol" aria-label="Acrescentar instrumento"><option value="">+ Instrumento</option>${outros.map(x => `<option>${esc(x)}</option>`).join('')}</select>` : ''}
     <div class="pm-seg pm-modo" role="group" aria-label="Jeito de lançar"><button type="button" class="${MUS_MODO === 'planilha' ? 'on' : ''}" onclick="modoMus('planilha')">${ICO('grid')}Planilha</button><button type="button" class="${MUS_MODO === 'contador' ? 'on' : ''}" onclick="modoMus('contador')">${ICO('plus')}Contador</button></div>`;
 }
 function modoMus(m) { MUS_MODO = m; try { localStorage.setItem(KEY + '_musmodo', m); } catch (e) {} const c = CHAM(); if (c) { musBar(c); desenharMusicos(c, document.getElementById('locais'), true); } }
@@ -1599,6 +1614,27 @@ function novaLocal(nome) {
   let l = c.locais.find(x => norm(x.nome) === norm(nome));
   if (!l) { l = { id: novoId(), nome: nomeBonito(nome), total: '', inst: {}, ord: Date.now() }; c.locais.push(l); guardar(); }
   return l;
+}
+// + e −: manda "some 1" / "tire 1" (e não o número final), para que duas pessoas mexendo
+// na mesma localidade ao mesmo tempo nunca apaguem o que a outra fez
+function somarInst(id, k, d) {
+  const c = CHAM(), l = LOC(id); if (!c || !l || !d) return;
+  if (!(aoVivo() && ESPELHO && !VIVO.pausa)) { setInst(id, k, (+l.inst[k] || 0) + d); return; }
+  if ((+l.inst[k] || 0) + d < 0) return;
+  enviarAgora();   // o que estava esperando (ex.: a localidade nova) vai antes
+  const op = { t: 'l+', c: c.id, id: l.id, nome: l.nome, k, d };
+  aplicarOp(DB, op); aplicarOp(ESPELHO, op);
+  const ligado = !!(VIVO.ws && VIVO.ws.readyState === 1 && VIVO.abriu);
+  const lote = { lote: novoId(), ops: [op], off: !ligado };
+  VIVO.fila.push(lote); gravarFila();
+  if (ligado) VIVO.ws.send(JSON.stringify(Object.assign({ t: 'ops' }, lote)));
+  DB.atualizado = Date.now(); REV++;
+  clearTimeout(_tSalvar); _tSalvar = setTimeout(() => { _tSalvar = null; gravarLocal(); }, 250);
+  mostrarEstado();
+  const lv = LOC(id) || l;
+  if (document.getElementById('locais') && document.querySelector('.pm-ct, .pm-tile')) desenharContador(c, document.getElementById('locais'), true);
+  else { const inp = document.querySelector(`[data-li="${lv.id}"][data-k="${CSS.escape(k)}"]`); if (inp && inp !== document.activeElement) inp.value = lv.inst[k] || ''; else semPular(desenharLocais); }
+  musTotais(c); atualizarTotais(); desenharLista();
 }
 function setInst(id, inst, n) {
   const c = CHAM(), l = LOC(id); if (!l) return;
@@ -1651,7 +1687,7 @@ function desenharContador(c, el, forcar) {
       <input id="ctNova" list="dlLocalidades" placeholder="+ Nova localidade e Enter" autocomplete="off" aria-label="Nova localidade" value="${esc(DIGITANDO.ctNova)}"></div>
     ${l ? `<div class="pm-ct-h"><b>${esc(l.nome || 'Sem nome')}</b><span>total <b data-ctt="${l.id}">${totalLocal(l)}</b></span></div>
     ${ordF.map(f => { const ks = cols.filter(k => famInst(k) === f); return ks.length ? `<div class="pm-ct-f">${FAM_NOME[f]}</div><div class="pm-ct-g">${ks.map(k => { const v = +l.inst[k] || 0; return `<div class="pm-tile${v ? '' : ' z'}"><span>${esc(k)}</span><b data-tl="${l.id}" data-tn="${esc(k)}" role="button" tabindex="0" title="Toque para digitar">${v}</b><div class="pm-tile-b"><button type="button" data-ct="-1" data-l="${l.id}" data-k="${esc(k)}" aria-label="Menos ${esc(k)}">−</button><button type="button" data-ct="1" data-l="${l.id}" data-k="${esc(k)}" aria-label="Mais ${esc(k)}">+</button></div></div>`; }).join('')}</div>` : ''; }).join('')}
-    <div class="pm-ct-mais"><select id="ctOutro" aria-label="Outro instrumento"><option value="">+ Outro instrumento</option>${[...new Set(INSTRUMENTOS.concat(instrumentosUsados()))].filter(x => !cols.includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div>`
+    ${(() => { const resto = [...new Set(INSTRUMENTOS.concat(instrumentosUsados()))].filter(x => !cols.includes(x)); return resto.length ? `<div class="pm-ct-mais"><select id="ctOutro" aria-label="Outro instrumento"><option value="">+ Outro instrumento</option>${resto.map(x => `<option>${esc(x)}</option>`).join('')}</select></div>` : ''; })()}`
     : `<div class="vazio">${c.locais.length ? 'Nenhuma localidade com esse nome.' : 'Nenhuma localidade ainda. Escreva o nome acima (ou copie do último ensaio).'}</div>`}
   </div>`; });
 }
@@ -1691,7 +1727,7 @@ document.addEventListener('change', e => {
 });
 // contador: + e − em cada instrumento; tocar no número deixa digitar
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-ct]'); if (b) { const l = LOC(b.dataset.l); if (l) setInst(l.id, b.dataset.k, (+l.inst[b.dataset.k] || 0) + (+b.dataset.ct)); return; }
+  const b = e.target.closest('[data-ct]'); if (b) { const l = LOC(b.dataset.l); if (l) somarInst(l.id, b.dataset.k, +b.dataset.ct); return; }
   const n = e.target.closest('b[data-tn]'); if (n) digitarTile(n);
 });
 function digitarTile(b) {
@@ -1765,6 +1801,7 @@ const SEQ_KEY = KEY + '_seq', FILA_KEY = KEY + '_fila';
 const CLIENTE = (() => { try { let c = sessionStorage.getItem('pm_cliente'); if (!c) { c = novoId(); sessionStorage.setItem('pm_cliente', c); } return c; } catch (e) { return novoId(); } })();
 const CAMPOS_I = ['nome', 'instrumento', 'cidade', 'bairro', 'cargo', 'grupo'], CAMPOS_C = ['data', 'ocasiao', 'local', 'obs', 'tipo', 'grupos', 'cidade', 'presidente', 'hino', 'capitulo', 'livro', 'regente', 'hinos'];
 let ESPELHO = null;
+const APELIDO = {};   // localidade criada junto com outra de mesmo nome -> a que ficou valendo na sala
 const copia = o => JSON.parse(JSON.stringify(o));
 // Quem marcou a presença é o "dono" dela (guardado pela sala). Aqui todo mundo está logado,
 // e quem tem acesso ao sistema mexe em tudo; a trava por dono vale só pelo link (sem cadastro).
@@ -1791,13 +1828,25 @@ function aplicarOp(db, op) {
     case 'c': { let c = ch(op.id); if (!c) { c = { id: op.id, data: '', ocasiao: '', local: '', obs: '', tipo: 'nomes', grupos: '', marcas: {}, donos: {}, locais: [], toca: {} }; db.chamadas.push(c); } Object.assign(c, op.campos || {}); if (c.tipo !== 'regional') c.tipo = 'nomes'; return; }
     case 'l': {
       const c = ch(op.c); if (!c) return;
+      // a sala juntou numa localidade de mesmo nome: a que este aparelho tinha criado some
+      if (op.pedido && op.pedido !== op.id) { APELIDO[op.pedido] = op.id; const k = c.locais.findIndex(x => x.id === op.pedido); if (k >= 0) c.locais.splice(k, 1); if (CT_LOC === op.pedido) CT_LOC = op.id; }
+      const lid = APELIDO[op.id] || op.id;
+      if (lid !== op.id) op = Object.assign({}, op, { id: lid });
       let l = c.locais.find(x => x.id === op.id);
       if (!l) { l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; c.locais.push(l); c.locais.sort((a, b) => a.ord - b.ord); }
       Object.keys(op.campos || {}).forEach(k => { l[k] = String(op.campos[k] == null ? '' : op.campos[k]); });
       Object.keys(op.inst || {}).forEach(k => { const n = parseInt(op.inst[k], 10) || 0; if (n > 0) l.inst[k] = n; else delete l.inst[k]; });
       return;
     }
-    case 'l-': { const c = ch(op.c); if (!c) return; const k = c.locais.findIndex(x => x.id === op.id); if (k >= 0) c.locais.splice(k, 1); return; }
+    case 'l+': {   // soma/tira (o que este aparelho mandou e a sala ainda não confirmou)
+      const c = ch(op.c); if (!c) return;
+      const lid = APELIDO[op.id] || op.id;
+      let l = c.locais.find(x => x.id === lid) || c.locais.find(x => norm(x.nome) === norm(op.nome));
+      if (!l) { if (op.d < 0) return; l = { id: lid, nome: op.nome || '', total: '', inst: {}, ord: Date.now() }; c.locais.push(l); }
+      const n = Math.max(0, Math.min(9999, (+l.inst[op.k] || 0) + op.d)); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
+      return;
+    }
+    case 'l-': { const c = ch(op.c); if (!c) return; if (op.para) { APELIDO[op.id] = op.para; if (CT_LOC === op.id) CT_LOC = op.para; } const lid = op.para ? op.id : (APELIDO[op.id] || op.id); const k = c.locais.findIndex(x => x.id === lid); if (k >= 0) c.locais.splice(k, 1); return; }
     case 'x': { const c = ch(op.c); if (!c) return; c.toca = c.toca || {}; if (op.inst || op.loc) c.toca[op.i] = { inst: op.inst || '', loc: op.loc || '' }; else delete c.toca[op.i]; return; }
     case 'link': { const c = ch(op.c); if (c) c[op.modo === 'org' ? 'linkOrg' : 'link'] = op.code; return; }
     case 'link-': { const c = ch(op.c); if (c) { if (op.modo !== 'org') delete c.link; if (op.modo !== '') delete c.linkOrg; } return; }
@@ -1994,7 +2043,7 @@ function receber(msg) {
     if (meu) VIVO.fila = VIVO.fila.filter(l => l.lote !== msg.lote);
     if (msg.seq) VIVO.seq = msg.seq;
     // do meu lote, só valem as correções: presença que eu tirei sem internet e que continua valendo
-    const deOutros = meu ? (msg.ops || []).filter(op => op.corr) : (msg.ops || []);
+    const deOutros = meu ? (msg.ops || []).filter(op => op.corr || op.soma || (op.pedido && op.pedido !== op.id) || (op.t === 'l-' && op.para)) : (msg.ops || []);
     if (meu && deOutros.some(op => op.dono)) UI.toast('Só quem marcou essa presença (ou um administrador) pode tirar a presença ou trocar o instrumento.', { type: 'info', duration: 7000 });
     if (meu && deOutros.some(op => (op.t === 'm' || op.t === 'mc') && !op.dono)) {
       // junta num aviso só (podem vir vários lotes seguidos quando a internet volta)

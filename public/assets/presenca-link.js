@@ -39,6 +39,7 @@
   const gravarFila = () => { try { localStorage.setItem(FILA_KEY, JSON.stringify(fila)); } catch (e) {} };
 
   /* ---------- aplica uma mudança no estado ---------- */
+  const APELIDO = {};   // localidade que a sala juntou com outra de mesmo nome
   function aplicar(op) {
     if (!S) return;
     const ir = id => S.irmaos.find(i => i.id === id);
@@ -57,7 +58,8 @@
       case 'l': {
         if (op.c !== S.chamada.id) return;
         // a sala juntou com uma localidade de mesmo nome: some a que este aparelho tinha criado
-        if (op.pedido && op.pedido !== op.id) S.locais = S.locais.filter(x => x.id !== op.pedido);
+        if (op.pedido && op.pedido !== op.id) { APELIDO[op.pedido] = op.id; S.locais = S.locais.filter(x => x.id !== op.pedido); if (CT === op.pedido) CT = op.id; }
+        if (APELIDO[op.id]) op = Object.assign({}, op, { id: APELIDO[op.id] });
         let l = S.locais.find(x => x.id === op.id);
         if (!l) { l = { id: op.id, nome: '', total: '', inst: {}, ord: op.ord || Date.now() }; S.locais.push(l); S.locais.sort((a, b) => (a.ord || 0) - (b.ord || 0)); }
         Object.keys(op.campos || {}).forEach(k => { l[k] = String(op.campos[k] == null ? '' : op.campos[k]); });
@@ -66,12 +68,13 @@
       }
       case 'l+': {   // o que este aparelho lançou e ainda não voltou da sala
         if (op.c !== S.chamada.id) return;
-        let l = S.locais.find(x => x.id === op.id) || S.locais.find(x => norm(x.nome) === norm(op.nome));
-        if (!l) { if (op.d < 0) return; l = { id: op.id, nome: op.nome, total: '', inst: {}, ord: Date.now() }; S.locais.push(l); }
+        const lid = APELIDO[op.id] || op.id;
+        let l = S.locais.find(x => x.id === lid) || S.locais.find(x => norm(x.nome) === norm(op.nome));
+        if (!l) { if (op.d < 0) return; l = { id: lid, nome: op.nome, total: '', inst: {}, ord: Date.now() }; S.locais.push(l); }
         const n = Math.max(0, (l.inst[op.k] || 0) + op.d); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
         return;
       }
-      case 'l-': S.locais = S.locais.filter(x => x.id !== op.id); return;
+      case 'l-': { if (op.para) { APELIDO[op.id] = op.para; if (CT === op.id) CT = op.para; } const lid = op.para ? op.id : (APELIDO[op.id] || op.id); S.locais = S.locais.filter(x => x.id !== lid); } return;
       case 'x': if (op.c !== S.chamada.id) return; if (op.inst || op.loc) S.toca[op.i] = { inst: op.inst || '', loc: op.loc || '' }; else delete S.toca[op.i]; return;
     }
   }
@@ -292,7 +295,7 @@
       <small class="dif" data-dif="${l.id}"${dif ? '' : ' hidden'}>A soma dos instrumentos dá ${sm}.</small></div>`;
   }
   /* ---------- Músicos: contador (escolhe a localidade; + e − em cada instrumento) ---------- */
-  const COLS_BASE = ['Violino', 'Viola', 'Violoncelo', 'Flauta', 'Clarinete', 'Saxofone Alto', 'Saxofone Tenor', 'Trompete', 'Trombone', 'Euphonium', 'Tuba', 'Órgão'];
+  const COLS_BASE = INSTRUMENTOS;   // todos os instrumentos aparecem sempre
   const FAM = [['Cordas', ['Violino', 'Viola', 'Violoncelo']], ['Madeiras', ['Flauta', 'Clarinete', 'Clarinete Alto', 'Clarinete Baixo', 'Oboé', "Oboé d'Amore", 'Corne Inglês', 'Fagote', 'Saxofone Soprano', 'Saxofone Alto', 'Saxofone Tenor', 'Saxofone Barítono', 'Saxofone Baixo']], ['Metais', ['Trompete', 'Cornet', 'Flugelhorn', 'Trompa', 'Trombone', 'Trombonito', 'Euphonium', 'Tuba']], ['Órgão', ['Órgão']]];
   const famDe = k => { const f = FAM.find(([, l]) => l.includes(k)); return f ? f[0] : 'Outros'; };
   let CT = null, NOVA_LOC = ''; const EXTRA = [];
@@ -314,7 +317,7 @@
       <form class="ct-nova" id="ctNovaF"><input id="ctNova" list="dlLoc" placeholder="Nova localidade (ex.: Peabiru - Central)" autocomplete="off" value="${esc(NOVA_LOC || (ps.length && !lst.length ? bonito(BUSCA_L) : ''))}" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr</button></form>
       ${l ? `<div class="ct-h"><b>${esc(l.nome || 'Sem nome')}</b><span>total <b>${total(l)}</b></span></div>
       ${FAM.concat([['Outros', []]]).map(([f]) => { const ks = cols.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="ct-f">${f}</div><div class="ct-g">${ks.map(k => { const v = +l.inst[k] || 0; return `<div class="tile${v ? '' : ' z'}"><span>${esc(k)}</span><b data-tn="${esc(k)}" role="button" tabindex="0" aria-label="${esc(k)}: ${v}. Toque para digitar">${v}</b><div class="tile-b"><button type="button" data-menos="${l.id}" data-k="${esc(k)}" aria-label="Menos ${esc(k)}">−</button><button type="button" data-mais="${l.id}" data-k="${esc(k)}" aria-label="Mais ${esc(k)}">+</button></div></div>`; }).join('')}</div>` : ''; }).join('')}
-      <select id="ctOutro" class="floc" aria-label="Outro instrumento"><option value="">+ Outro instrumento</option>${INSTRUMENTOS.filter(x => !cols.includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select>`
+      `
       : `<div class="vazio">${S.locais.length ? 'Nenhuma localidade com essa busca. Escreva o nome acima e toque em Pôr.' : 'Nenhuma localidade ainda. Escreva o nome acima (ou toque numa do último ensaio).'}</div>`}`; });
   }
   function novaLocalidade(nome) {
@@ -348,7 +351,7 @@
   let MUS_MODO = 'form'; try { if (localStorage.getItem('pm_link_mus') === 'contador') MUS_MODO = 'contador'; } catch (e) {}
   const LF = { loc: '', qtd: 1, outra: false, feed: [] };
   try { LF.loc = localStorage.getItem('pm_link_lfloc_' + CODIGO) || ''; } catch (e) {}
-  const FORM_INST = ['Violino', 'Viola', 'Violoncelo', 'Flauta', 'Clarinete', 'Clarinete Alto', 'Clarinete Baixo', 'Oboé', 'Fagote', 'Saxofone Soprano', 'Saxofone Alto', 'Saxofone Tenor', 'Saxofone Barítono', 'Trompete', 'Flugelhorn', 'Trompa', 'Trombone', 'Euphonium', 'Tuba', 'Órgão'];
+  const FORM_INST = INSTRUMENTOS;
   const trocaModo = () => `<div class="lf-modo" role="tablist"><button type="button" data-musmodo="form" class="${MUS_MODO === 'form' ? 'on' : ''}">${ICO('plus')}Lançar</button><button type="button" data-musmodo="contador" class="${MUS_MODO === 'contador' ? 'on' : ''}">${ICO('grid')}Contador</button></div>`;
   // todas as localidades: as desta chamada e todas as já cadastradas, em ordem alfabética
   function nomesLocs() {
@@ -374,7 +377,7 @@
       <label class="ct-lab" for="lfLoc">1. Localidade</label>${selLocHTML('lfLoc')}
       <div class="lf-p2"><label class="ct-lab">2. Toque no instrumento para lançar</label>${qtdHTML()}</div>
       <div class="lf-inst${LF.loc ? '' : ' off'}">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => `<button type="button" data-lf="${esc(k)}"${LF.loc ? '' : ' disabled'}>${esc(k)}</button>`).join('')}</div>` : ''; }).join('')}
-        <select id="lfOutro" class="floc" aria-label="Outro instrumento"${LF.loc ? '' : ' disabled'}><option value="">+ Outro instrumento</option>${INSTRUMENTOS.filter(x => !lista.includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div>
+        </div>
       <div class="lf-feed" id="lfFeed"></div>
       <div class="lf-res" id="lfRes"></div></div>`;
     lfFeed(); lfResumo();
@@ -579,6 +582,12 @@
     desenharLocais(); desenharTotais();
     const f = document.querySelector(`[data-ln="${l.id}"]`); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
+  // + e −: manda "some 1" / "tire 1", para ninguém apagar o que outra pessoa lançou ao mesmo tempo
+  function somar(l, k, d) {
+    const op = { t: 'l+', c: S.chamada.id, id: l.id, nome: l.nome, k, d };
+    aplicar(op); enviar([op]);
+    desenharLocais(); desenharTotais();
+  }
   function mudarInst(id, k, n) {
     const l = S.locais.find(x => x.id === id); if (!l) return;
     n = Math.max(0, Math.min(9999, n | 0));
@@ -594,8 +603,8 @@
   document.addEventListener('click', e => {
     const m = e.target.closest('[data-m]'); if (m) return marcar(m.dataset.m);
     const a = e.target.closest('[data-mais]'), b = e.target.closest('[data-menos]');
-    if (a) { const l = S.locais.find(x => x.id === a.dataset.mais); if (l) mudarInst(l.id, a.dataset.k, (l.inst[a.dataset.k] || 0) + 1); }
-    if (b) { const l = S.locais.find(x => x.id === b.dataset.menos); if (l) mudarInst(l.id, b.dataset.k, (l.inst[b.dataset.k] || 0) - 1); }
+    if (a) { const l = S.locais.find(x => x.id === a.dataset.mais); if (l) somar(l, a.dataset.k, 1); }
+    if (b) { const l = S.locais.find(x => x.id === b.dataset.menos); if (l && (l.inst[b.dataset.k] || 0) > 0) somar(l, b.dataset.k, -1); }
   });
   document.addEventListener('change', e => {
     const x = e.target.closest && e.target.closest('[data-xi]');
