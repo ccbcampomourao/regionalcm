@@ -74,6 +74,8 @@
         const n = Math.max(0, (l.inst[op.k] || 0) + op.d); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
         return;
       }
+      case 'lc': { if (!S.cadloc) S.cadloc = []; const x = S.cadloc.find(y => y.id === op.id); if (x) x.nome = op.nome; else S.cadloc.push({ id: op.id, nome: op.nome }); return; }
+      case 'lc-': { if (S.cadloc) S.cadloc = S.cadloc.filter(y => y.id !== op.id); return; }
       case 'l-': { if (op.para) { APELIDO[op.id] = op.para; if (CT === op.id) CT = op.para; } const lid = op.para ? op.id : (APELIDO[op.id] || op.id); S.locais = S.locais.filter(x => x.id !== lid); } return;
       case 'x': if (op.c !== S.chamada.id) return; if (op.inst || op.loc) S.toca[op.i] = { inst: op.inst || '', loc: op.loc || '' }; else delete S.toca[op.i]; return;
     }
@@ -153,7 +155,7 @@
     if (m.t === 'gente') { gente = Math.max(0, (m.n || 1) - 1); mostrarVivo(); return; }
     if (m.t === 'tudo') {
       const primeira = !S;
-      S = { modo: m.modo || '', todasLocs: m.todasLocs || [], chamada: m.chamada, irmaos: m.irmaos || [], marcas: m.marcas || {}, toca: m.toca || {}, antes: m.antes || {}, antesLocs: m.antesLocs || [], locais: (m.locais || []).map(l => Object.assign({ nome: '', total: '', inst: {} }, l)) };
+      S = { modo: m.modo || '', todasLocs: m.todasLocs || [], cadloc: Array.isArray(m.cadloc) ? m.cadloc : null, chamada: m.chamada, irmaos: m.irmaos || [], marcas: m.marcas || {}, toca: m.toca || {}, antes: m.antes || {}, antesLocs: m.antesLocs || [], locais: (m.locais || []).map(l => Object.assign({ nome: '', total: '', inst: {} }, l)) };
       fila.forEach(l => l.ops.forEach(aplicar));   // o que ainda não foi confirmado continua valendo na tela
       if (primeira) montar(); else semPular(desenhar);
       return;
@@ -245,7 +247,7 @@
         <div class="busca">${ICO('search')}<input id="buscaLoc" type="search" placeholder="Procurar localidade" value="${esc(BUSCA_L)}" autocomplete="off" aria-label="Procurar localidade"></div>
         <div id="locais"></div>
         <div class="dica" id="tots"></div>
-        <datalist id="dlLoc">${[...new Set(S.locais.map(l => l.nome).concat(S.antesLocs).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+        <datalist id="dlLoc">${nomesLocs().map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
       document.getElementById('buscaLoc').addEventListener('input', e => { BUSCA_L = e.target.value; desenharLocais(); });
       desenharLocais(); desenharTotais();
     }
@@ -307,12 +309,12 @@
     if (!CT || !S.locais.some(l => l.id === CT) || (ps.length && !lst.some(l => l.id === CT))) CT = (lst[0] || {}).id || null;
     const l = S.locais.find(x => x.id === CT);
     const cols = [...new Set(COLS_BASE.concat(EXTRA, l ? Object.keys(l.inst) : []))];
-    const tem = new Set(S.locais.map(x => norm(x.nome))), sug = [...new Set(S.antesLocs)].filter(n => !tem.has(norm(n)) && (!ps.length || ps.every(p => norm(n).replace(/[-–·,/]+/g, ' ').includes(p)))).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+    const tem = new Set(S.locais.map(x => norm(x.nome))), sug = [...new Set((S.cadloc && S.cadloc.length) ? S.cadloc.map(x => x.nome) : S.antesLocs)].filter(n => !tem.has(norm(n)) && (!ps.length || ps.every(p => norm(n).replace(/[-–·,/]+/g, ' ').includes(p)))).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
     semPular(() => { el.innerHTML = `
       ${lst.length || sug.length ? `<label class="ct-lab" for="ctSel">Localidade</label><select id="ctSel" class="floc ct-sel">
         ${CT ? '' : '<option value="" selected>Escolha a localidade…</option>'}
         ${lst.length ? `<optgroup label="Nesta lista">${lst.map(x => `<option value="${x.id}"${x.id === CT ? ' selected' : ''}>${esc(x.nome || 'Sem nome')}</option>`).join('')}</optgroup>` : ''}
-        ${sug.length ? `<optgroup label="Do último ensaio (escolha para pôr)">${sug.map(n => `<option value="sug:${esc(n)}">＋ ${esc(n)}</option>`).join('')}</optgroup>` : ''}
+        ${sug.length ? `<optgroup label="${(S.cadloc && S.cadloc.length) ? 'Outras localidades (escolha para pôr)' : 'Do último ensaio (escolha para pôr)'}">${sug.map(n => `<option value="sug:${esc(n)}">＋ ${esc(n)}</option>`).join('')}</optgroup>` : ''}
       </select>` : ''}
       <form class="ct-nova" id="ctNovaF"><input id="ctNova" list="dlLoc" placeholder="Nova localidade (ex.: Peabiru - Central)" autocomplete="off" value="${esc(NOVA_LOC || (ps.length && !lst.length ? bonito(BUSCA_L) : ''))}" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr</button></form>
       ${l ? `<div class="ct-h"><b>${esc(l.nome || 'Sem nome')}</b><span>total <b>${total(l)}</b></span></div>
@@ -355,8 +357,9 @@
   const trocaModo = () => `<div class="lf-modo" role="tablist"><button type="button" data-musmodo="form" class="${MUS_MODO === 'form' ? 'on' : ''}">${ICO('plus')}Lançar</button><button type="button" data-musmodo="contador" class="${MUS_MODO === 'contador' ? 'on' : ''}">${ICO('grid')}Contador</button></div>`;
   // todas as localidades: as desta chamada e todas as já cadastradas, em ordem alfabética
   function nomesLocs() {
+    // a mesma lista do sistema: o cadastro de localidades + as que já estão neste ensaio
     const m = new Map(); S.locais.forEach(l => { if (String(l.nome || '').trim()) m.set(norm(l.nome), l.nome); });
-    (S.todasLocs || []).concat(S.antesLocs || []).forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); });
+    ((S.cadloc && S.cadloc.length) ? S.cadloc.map(x => x.nome) : (S.todasLocs || [])).forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); });
     return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
   }
   function selLocHTML(id) {
@@ -430,6 +433,20 @@
     if (S.modo === 'org') { desenharOrg(); } else { desenharForm(); desenharTotais(); }
     const ok = document.getElementById('lfOk'); if (ok) flash(ok, `${ICO('check')}${n} lançado${n > 1 ? 's' : ''}!`);
   }
+  // trocou de localidade com instrumentos marcados e não lançados: avisa antes
+  async function trocarLoc(sel) {
+    const v = sel.value, n = S.modo === 'org' ? 0 : selTotal();
+    if (!n || norm(v) === norm(LF.loc)) { lfEscolherLoc(v); return; }
+    const itens = Object.keys(LF.sel).sort(ordInst).map(k => `<b>${LF.sel[k]} ${esc(k)}</b>`).join(', ');
+    const novo = v === '__outra' ? 'outra localidade' : `<b>${esc(v)}</b>`;
+    const ok = await UI.dialog({
+      title: 'Instrumentos não lançados', icon: 'alert',
+      body: `<p class="ui-modal__p">Você marcou ${itens} em <b>${esc(LF.loc || 'nenhuma localidade')}</b> e ainda <b>não lançou</b>.</p><p class="ui-modal__p">Mudando para ${novo}, essas marcações são apagadas (não são lançadas).</p>`,
+      actions: [{ label: 'Cancelar', value: false }, { label: 'Mudar', value: true, primary: true, icon: 'arrow-right' }]
+    });
+    if (ok) { LF.sel = {}; lfEscolherLoc(v); }
+    else { const s2 = document.getElementById(sel.id); if (s2) s2.value = nomesLocs().find(x => norm(x) === norm(LF.loc)) || LF.loc || ''; }
+  }
   function lfEscolherLoc(v) {
     if (v === '__outra') { LF.outra = true; if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
     LF.outra = false; LF.loc = v; try { localStorage.setItem('pm_link_lfloc_' + CODIGO, v); } catch (e) {}
@@ -448,7 +465,7 @@
   });
   document.addEventListener('change', e => {
     if (!S) return;
-    if (e.target.id === 'lfLoc' || e.target.id === 'ogLoc') { lfEscolherLoc(e.target.value); return; }
+    if (e.target.id === 'lfLoc' || e.target.id === 'ogLoc') { trocarLoc(e.target); return; }
   });
   document.addEventListener('submit', e => {
     if (e.target.id !== 'lfNovaF' && e.target.id !== 'ogNovaF') return; e.preventDefault();
@@ -552,6 +569,7 @@
   // mudanças que chegaram: só o necessário
   function atualizar(ops) {
     if (!S) return;
+    if (ops.some(op => op.t === 'lc' || op.t === 'lc-')) { if (S.modo === 'org') { if (document.activeElement && document.activeElement.id !== 'ogNova') desenharOrg(); return; } if (MUS_MODO === 'form' && document.getElementById('lf')) desenharForm(); else if (ABA === 'mus') desenharLocais(); }
     if (S.modo === 'org') { desenharOrgResumo(); return; }
     if (ops.some(op => op.t === 'c')) cabecalho();
     if (ABA === 'min') {

@@ -60,7 +60,8 @@ let FILTRO = { q: '', instr: '', so: '', loc: '' }, BUSCA_IRM = '', RES_ANO = ''
 function normalizar(d) {
   d = d && typeof d === 'object' ? d : {};
   const antiga = (d.versao || 1) < 2;
-  const db = { versao: 2, atualizado: d.atualizado || 0, irmaos: [], chamadas: [] };
+  const db = { versao: 2, atualizado: d.atualizado || 0, irmaos: [], chamadas: [], cadloc: [] };
+  db.cadloc = (Array.isArray(d.cadloc) ? d.cadloc : []).filter(x => x && x.id && String(x.nome || '').trim()).map(x => ({ id: x.id, nome: String(x.nome).trim() }));
   db.irmaos = (Array.isArray(d.irmaos) ? d.irmaos : []).map(i => {
     const n = Object.assign({ id: novoId(), nome: '', instrumento: '', cidade: '', bairro: '', cargo: '' }, i);
     // versão 1: quem veio do relatório só com o bairro é de Campo Mourão
@@ -139,6 +140,8 @@ function gravarLocal() {
 }
 function guardar() {
   DB.atualizado = Date.now(); REV++;
+  // localidade nova da chamada aberta entra no cadastro
+  try { const c = CHAM(); if (c && c.tipo === 'regional' && (DB.cadloc || []).length) c.locais.forEach(l => registrarLoc(l.nome)); } catch (e) {}
   if (aoVivo()) {   // ao vivo: manda só o que mudou, sozinho
     agendarEnvio();
     clearTimeout(_tSalvar); _tSalvar = setTimeout(() => { _tSalvar = null; gravarLocal(); }, 250);
@@ -499,7 +502,7 @@ function linhaHTML(i, n, c) {
     <span class="pm-n">${n}</span>
     <div class="pm-nm"><b>${esc(i.nome)}</b><small>${esc(locPadrao(i) || i.cargo) || '&nbsp;'}</small></div>
     <div class="pm-bt">${p ? '' : '<em class="pm-aus">Ausente</em>'}${btP}</div>
-    ${p ? `<div class="pm-toca">${ehExam(i) ? '<span class="tag">conta como organista</span>' : `<select data-xi="${i.id}" aria-label="Instrumento de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${opcoesInst(t.inst || '')}</select>`}<input data-xl="${i.id}" list="dlLocalidades" value="${esc(t.loc || locPadrao(i))}" placeholder="Localidade" aria-label="Localidade de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${trav ? `<span class="tag">${ICO('lock')}marcado por ${esc(quemMarcou(c, i.id))}</span>` : ''}</div>` : ''}
+    ${p ? `<div class="pm-toca">${ehExam(i) ? '<span class="tag">conta como organista</span>' : `<select data-xi="${i.id}" aria-label="Instrumento de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${opcoesInst(t.inst || '')}</select>`}${selLocMin(`data-xl="${i.id}" aria-label="Localidade de ${esc(i.nome)}"${trav ? ' disabled' : ''}`, t.loc || locPadrao(i), c)}${trav ? `<span class="tag">${ICO('lock')}marcado por ${esc(quemMarcou(c, i.id))}</span>` : ''}</div>` : ''}
   </div>`;
   }
   return `<div class="pm-row${p ? ' v' : ''}" data-id="${i.id}">
@@ -549,13 +552,12 @@ function desenharChamada() {
     ${reg ? `<form class="pm-rapido" onsubmit="event.preventDefault();addMinisterio()" aria-label="Acrescentar alguém do ministério">
       <input id="rNome" placeholder="Nome de quem veio e não está na lista" autocomplete="off" aria-label="Nome">
       <select id="rCargo" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${cg === CATS_MIN[MIN_CAT][1] ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
-      <input id="rCid" list="dlCidades" placeholder="Cidade" autocomplete="off" aria-label="Cidade">
-      <input id="rBai" list="dlBairros" placeholder="Bairro" autocomplete="off" aria-label="Bairro">
+      ${selLocMin('id="rLoc" aria-label="Localidade"', '', c)}
       <button type="submit" class="primary">${ICO('check')}Acrescentar presente</button>
     </form>` : ''}
     <div class="linha-b">
       ${reg ? '' : `<button type="button" onclick="abrirNovoIrmao()">${ICO('plus')}Irmão que não está na lista</button>`}
-      ${reg ? `<button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button>` : ''}
+      ${reg ? `<button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button>` : ''}
       <button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button>
     </div>
     <div class="pm-novo" id="novoIrmao" hidden>
@@ -610,6 +612,50 @@ const catDe = i => REL_MIN.findIndex(([, re]) => re.test(norm(i.cargo)));
 const ehExam = i => !!i && /examinador/.test(norm(i.cargo || ''));
 const daCat = k => DB.irmaos.filter(i => catDe(i) === k).sort(ordemNome);
 const locPadrao = i => [i.cidade, i.bairro].map(x => String(x || '').trim()).filter(Boolean).join(' - ');
+/* localidades "linkadas": uma lista só, com o mesmo nome no ministério e nos músicos.
+   Ordem de preferência do nome: as desta chamada, as dos outros ensaios, o Relatório de Igrejas e o cadastro dos irmãos. */
+function locaisDerivadas(c) {
+  const m = new Map(), pos = n => { n = String(n || '').replace(/\s+/g, ' ').trim(); if (n && !m.has(norm(n))) m.set(norm(n), n); };
+  if (c) (c.locais || []).forEach(l => pos(l.nome));
+  DB.chamadas.forEach(x => (x.locais || []).forEach(l => pos(l.nome)));
+  (REL_IGR || []).forEach(pos);
+  DB.irmaos.filter(i => catDe(i) >= 0).forEach(i => pos(locPadrao(i)));
+  return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+}
+// cadastro de localidades (o que vale para ministério, músicos e links) + as da chamada aberta
+function locaisCanon(c) {
+  if (!(DB.cadloc || []).length) return locaisDerivadas(c);
+  const m = new Map(); DB.cadloc.forEach(x => m.set(norm(x.nome), x.nome));
+  if (c) (c.locais || []).forEach(l => { const n = String(l.nome || '').trim(); if (n && !m.has(norm(n))) m.set(norm(n), n); });
+  return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+}
+// põe no cadastro (se ainda não tem)
+function registrarLoc(nome) {
+  nome = String(nome || '').replace(/\s+/g, ' ').trim(); if (!nome) return;
+  DB.cadloc = DB.cadloc || [];
+  if (!DB.cadloc.some(x => norm(x.nome) === norm(nome))) DB.cadloc.push({ id: novoId(), nome });
+}
+// primeira vez: monta o cadastro com as localidades que o sistema já conhece
+function semearCadloc() {
+  if ((DB.cadloc || []).length || !(aoVivo() && ESPELHO && VIVO.abriu && !VIVO.pausa) || semearCadloc.feito) return;
+  semearCadloc.feito = true;
+  locaisDerivadas(null).forEach(registrarLoc); if (DB.cadloc.length) guardar();
+}
+const nomeCanon = (c, n) => { n = String(n || '').trim(); return n ? (locaisCanon(c).find(x => norm(x) === norm(n)) || n) : ''; };
+// "Peabiru - Central" -> cidade "Peabiru", bairro "Central"
+function dividirLoc(n) { n = String(n || '').replace(/\s+/g, ' ').trim(); const k = n.indexOf(' - '); return k > 0 ? { cidade: n.slice(0, k).trim(), bairro: n.slice(k + 3).trim() } : { cidade: n, bairro: '' }; }
+function selLocMin(attrs, atual, c) {
+  const ls = locaisCanon(c), a = nomeCanon(c, atual);
+  return `<select ${attrs}><option value="">Localidade…</option>${ls.map(x => `<option value="${esc(x)}"${norm(x) === norm(a) ? ' selected' : ''}>${esc(x)}</option>`).join('')}${a && !ls.some(x => norm(x) === norm(a)) ? `<option value="${esc(a)}" selected>${esc(a)}</option>` : ''}<option value="__outra">＋ Outra localidade…</option></select>`;
+}
+async function pedirLocNova() {
+  window.__locNovaV = '';
+  const v = await UI.dialog({ title: 'Outra localidade', icon: 'pin', body: `<p class="ui-modal__p">Digite como “Cidade - Bairro” (ex.: Peabiru - Central). Ela passa a aparecer na lista do ministério e dos músicos.</p><input id="locNovaIn" class="pm-in-full" placeholder="Cidade - Bairro" autocomplete="off" style="width:100%;margin-top:8px;padding:10px;border:1px solid #d8cfbb;border-radius:9px;font:inherit">`, actions: [{ label: 'Cancelar', value: null }, { label: 'Usar', value: 'ok', primary: true }], onOpen: () => setTimeout(() => { const i = document.getElementById('locNovaIn'); if (i) i.focus(); }, 50) });
+  const i = document.getElementById('locNovaIn'), n = nomeBonito(String((i && i.value) || window.__locNovaV || '').replace(/\s+/g, ' ').trim());
+  if (v !== 'ok' || !n) return null;
+  const nn = nomeCanon(CHAM(), n); registrarLoc(nn); return nn;
+}
+document.addEventListener('input', e => { if (e.target && e.target.id === 'locNovaIn') window.__locNovaV = e.target.value; });
 function desenharCats() {
   const c = CHAM(), el = document.getElementById('pmCats'); if (!c || !el) return;
   el.innerHTML = CATS_MIN.map(([nm], k) => { const t = daCat(k), v = t.filter(i => c.marcas[i.id] === 'v').length; return `<button type="button" role="tab" class="pm-cat${k === MIN_CAT ? ' on' : ''}" aria-selected="${k === MIN_CAT}" onclick="escolherCat(${k})"><span>${esc(nm)}</span><em>${v} de ${t.length}</em></button>`; }).join('');
@@ -628,7 +674,11 @@ function setToca(id, campo, val) {
   if (campo === 'loc') { const f = document.getElementById('fLoc'); if (f && f !== document.activeElement) f.innerHTML = opcoesLoc(c); }
 }
 document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.xi) { setToca(el.dataset.xi, 'inst', el.value); if (el.value) window.__ultInstMin = el.value; } });
-document.addEventListener('input', e => { const el = e.target; if (el.dataset && el.dataset.xl) setToca(el.dataset.xl, 'loc', el.value); });
+document.addEventListener('input', async e => {
+  const el = e.target; if (!el.dataset || !el.dataset.xl) return;
+  if (el.value === '__outra') { const id = el.dataset.xl, n = await pedirLocNova(); if (n) setToca(id, 'loc', n); const c = CHAM(), i = DB.irmaos.find(x => x.id === id); const s2 = document.querySelector(`select[data-xl="${id}"]`); if (s2 && c && i) s2.outerHTML = selLocMin(`data-xl="${id}" aria-label="Localidade de ${esc(i.nome)}"`, ((c.toca || {})[id] || {}).loc || locPadrao(i), c); return; }
+  setToca(el.dataset.xl, 'loc', el.value);
+});
 function desenharLinhas() {
   const c = CHAM(), el = document.getElementById('linhas'); if (!c || !el) return;
   if (c.tipo === 'regional') {
@@ -850,12 +900,13 @@ function addMinisterio() {
   const cargo = sel ? sel.value : 'Ancião'; window.__ultCargo = cargo;
   const kc = CATS_MIN.findIndex(x => x[1] === cargo); if (kc >= 0) MIN_CAT = kc;
   const val = id => { const x = document.getElementById(id); return x ? nomeBonito(x.value) : ''; };
-  const cidade = val('rCid'), bairro = val('rBai');
+  const rl = document.getElementById('rLoc'), lv = rl && rl.value !== '__outra' ? rl.value : '';
+  const { cidade, bairro } = lv ? dividirLoc(lv) : { cidade: val('rCid'), bairro: val('rBai') };
   let i = DB.irmaos.find(x => norm(x.nome) === norm(nome));
   if (i) { if (!GRUPOS_REGIONAL.includes(i.grupo)) { i.grupo = grupoDoCargo(cargo); i.cargo = cargo; } if (cidade) i.cidade = cidade; if (bairro) i.bairro = bairro; }
   else { i = { id: novoId(), nome, instrumento: '', cidade, bairro, cargo, grupo: grupoDoCargo(cargo) }; DB.irmaos.push(i); }
   c.marcas[i.id] = 'v'; guardar();
-  inp.value = ''; ['rCid', 'rBai'].forEach(id => { const x = document.getElementById(id); if (x) x.value = ''; }); FILTRO.q = ''; const b = document.getElementById('busca'); if (b) b.value = '';
+  inp.value = ''; ['rCid', 'rBai', 'rLoc'].forEach(id => { const x = document.getElementById(id); if (x) x.value = ''; }); FILTRO.q = ''; const b = document.getElementById('busca'); if (b) b.value = '';
   semPular(desenharLinhas); atualizarContagem(); atualizarTotais(); atualizarDatalists();
   const row = document.querySelector(`.pm-row[data-id="${i.id}"]`); if (row) row.classList.add('remoto');
   inp.focus();
@@ -1402,7 +1453,7 @@ function juntarRepetidas(c, calado) {
   if (!calado) UI.toast('Havia localidades repetidas com o mesmo nome: foram juntadas numa só (os números foram somados).', { type: 'info', duration: 7000 });
 }
 function desenharRegional(c, el) {
-  setTimeout(() => { limparSemNome(c); juntarRepetidas(c); }, 0);
+  setTimeout(() => { limparSemNome(c); juntarRepetidas(c); semearCadloc(); }, 0);
   const k = contar(c), n = passoDe(c);
   el.innerHTML = `
   <section class="heroi heroi-reg">
@@ -1460,11 +1511,10 @@ function desenharRegional(c, el) {
       <form class="pm-rapido" onsubmit="event.preventDefault();addMinisterio()" aria-label="Acrescentar alguém do ministério">
         <input id="rNome" placeholder="Nome de quem veio e não está na lista" autocomplete="off" aria-label="Nome">
         <select id="rCargo" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${cg === CATS_MIN[MIN_CAT][1] ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
-        <input id="rCid" list="dlCidades" placeholder="Cidade" autocomplete="off" aria-label="Cidade">
-        <input id="rBai" list="dlBairros" placeholder="Bairro" autocomplete="off" aria-label="Bairro">
+      ${selLocMin('id="rLoc" aria-label="Localidade"', '', c)}
         <button type="submit" class="primary">${ICO('check')}Acrescentar presente</button>
       </form>
-      <div class="linha-b"><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button><button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button></div>
+      <div class="linha-b"><button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button><button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button></div>
     </section>
   </div>
 
@@ -1613,28 +1663,61 @@ function musBar(c) {
     <button type="button" onclick="editarLocais()" title="Trocar o nome, juntar ou tirar localidades">${ICO('edit')}Editar localidades</button>
     <div class="pm-seg pm-modo" role="group" aria-label="Jeito de lançar"><button type="button" class="${MUS_MODO === 'planilha' ? 'on' : ''}" onclick="modoMus('planilha')">${ICO('grid')}Planilha</button><button type="button" class="${MUS_MODO === 'contador' ? 'on' : ''}" onclick="modoMus('contador')">${ICO('plus')}Contador</button></div>`;
 }
-/* editar localidades: trocar o nome (se ficar igual a outra, as duas viram uma só, somando), tirar */
+/* editar localidades: o cadastro único (ministério, músicos e links) + as da chamada aberta.
+   Trocar o nome leva junto a chamada e o ministério; se ficar igual a outra, viram uma só (somando). */
+function edLinhas(c) {
+  const m = new Map();
+  (DB.cadloc || []).forEach(x => m.set(norm(x.nome), { nome: x.nome }));
+  (c.locais || []).forEach(l => { const k = norm(l.nome); if (!String(l.nome || '').trim()) m.set('#' + l.id, { nome: '', l }); else { const o = m.get(k) || { nome: l.nome }; o.l = l; m.set(k, o); } });
+  return [...m.values()].sort((a, b) => (a.nome ? 1 : 0) - (b.nome ? 1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+}
 function edLocaisHTML(c) {
-  const ls = c.locais.slice().sort((a, b) => (String(a.nome || '').trim() ? 1 : 0) - (String(b.nome || '').trim() ? 1 : 0) || String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
-  const vaz = c.locais.filter(l => !String(l.nome || '').trim() && !totalLocal(l)).length;
-  return `${vaz ? `<button type="button" class="danger" data-edlimpa style="margin-bottom:10px">${ICO('trash')}Tirar ${vaz} “Sem nome” vazia${vaz > 1 ? 's' : ''}</button>` : ''}
-    ${ls.length ? ls.map(l => `<div class="pm-edl${String(l.nome || '').trim() ? '' : ' sem'}"><input data-edl="${l.id}" value="${esc(l.nome || '')}" placeholder="Sem nome — digite o nome" aria-label="Nome da localidade" autocomplete="off"><span>${totalLocal(l)} músico${totalLocal(l) === 1 ? '' : 's'}</span><button type="button" class="danger" data-edx="${l.id}" title="Tirar esta localidade">${ICO('trash')}<span>Tirar</span></button></div>`).join('') : '<p class="ui-modal__p">Nenhuma localidade neste ensaio.</p>'}
-    <p class="ui-modal__p" style="margin-top:10px;font-size:13px">Trocou o nome para um que já existe? As duas viram uma só e os números são somados.</p>`;
+  const ls = edLinhas(c), vaz = c.locais.filter(l => !String(l.nome || '').trim() && !totalLocal(l)).length;
+  const chave = x => x.nome ? 'n:' + x.nome : 'l:' + x.l.id;
+  return `<form class="pm-edl-nova" id="edlNovaF"><input id="edlNova" placeholder="＋ Nova localidade (Cidade - Bairro)" autocomplete="off" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr</button></form>
+    ${vaz ? `<button type="button" class="danger" data-edlimpa style="margin-bottom:10px">${ICO('trash')}Tirar ${vaz} “Sem nome” vazia${vaz > 1 ? 's' : ''}</button>` : ''}
+    ${ls.length ? ls.map(x => { const n = x.l ? totalLocal(x.l) : 0; return `<div class="pm-edl${x.nome ? '' : ' sem'}"><input data-edl="${esc(chave(x))}" value="${esc(x.nome)}" placeholder="Sem nome — digite o nome" aria-label="Nome da localidade" autocomplete="off"><span>${x.l ? `${n} músico${n === 1 ? '' : 's'}` : 'sem músicos neste ensaio'}</span><button type="button" class="danger" data-edx="${esc(chave(x))}" title="Tirar esta localidade">${ICO('trash')}<span>Tirar</span></button></div>`; }).join('') : '<p class="ui-modal__p">Nenhuma localidade cadastrada.</p>'}
+    <p class="ui-modal__p" style="margin-top:10px;font-size:13px">Esta lista é a mesma do ministério, dos músicos e dos links. Trocou o nome para um que já existe? As duas viram uma só e os números são somados.</p>`;
 }
 function edRedesenhar() { const c = CHAM(), el = document.getElementById('edLocs'); if (c && el) el.innerHTML = edLocaisHTML(c); }
 async function editarLocais() {
   const c = CHAM(); if (!c) return;
+  semearCadloc();
   await UI.dialog({ title: 'Editar localidades', icon: 'pin', body: `<div id="edLocs" class="pm-edlocs">${edLocaisHTML(c)}</div>`, actions: [{ label: 'Pronto', value: 1, primary: true }] });
-  const cc = CHAM(); if (cc) { musBar(cc); desenharMusicos(cc, document.getElementById('locais'), true); atualizarTotais(); desenharLista(); }
+  const cc = CHAM(); if (cc) { musBar(cc); desenharMusicos(cc, document.getElementById('locais'), true); atualizarTotais(); desenharLista(); semPular(desenharLinhas); }
+}
+const edAchar = (c, chave) => chave.startsWith('l:') ? { nome: '', l: LOC(chave.slice(2)) } : { nome: chave.slice(2), l: c.locais.find(l => norm(l.nome) === norm(chave.slice(2))) };
+// (Enter dentro da janela: a janela também escuta o Enter, então tratamos no keydown)
+window.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'edlNova') { e.preventDefault(); e.stopImmediatePropagation(); edNova(); } }, true);
+document.addEventListener('submit', e => { if (e.target.id !== 'edlNovaF') return; e.preventDefault(); edNova(); });
+function edNova() {
+  const i = document.getElementById('edlNova'), v = nomeBonito(String(i.value || '').replace(/\s+/g, ' ').trim()); if (!v) return;
+  if ((DB.cadloc || []).some(x => norm(x.nome) === norm(v))) { UI.toast(`“${v}” já está na lista.`, 'info'); i.value = ''; return; }
+  DB.cadloc = DB.cadloc || []; DB.cadloc.push({ id: novoId(), nome: v }); guardar(); edRedesenhar(); UI.toast('Localidade posta na lista.', 'ok');
+  const n = document.getElementById('edlNova'); if (n) n.focus();
 }
 document.addEventListener('change', e => {
   const i = e.target.closest && e.target.closest('[data-edl]'); if (!i) return;
-  const c = CHAM(), l = LOC(i.dataset.edl); if (!c || !l) return;
-  const v = nomeBonito(i.value.replace(/\s+/g, ' ').trim()); if (!v || v === l.nome) { i.value = l.nome || ''; return; }
-  const igual = c.locais.find(x => x !== l && norm(x.nome) === norm(v));
-  l.nome = v; guardar();
-  if (igual) { JUNTADAS.delete(c.id); setTimeout(() => juntarRepetidas(c, true), 300); UI.toast(`“${v}” já existia: as duas foram juntadas, somando os números.`, 'info'); }
-  else UI.toast('Nome trocado.', 'ok');
+  const c = CHAM(); if (!c) return;
+  const x = edAchar(c, i.dataset.edl), velho = x.nome || (x.l && x.l.nome) || '';
+  const v = nomeBonito(i.value.replace(/\s+/g, ' ').trim()); if (!v || v === velho) { i.value = velho; return; }
+  const jaTem = (DB.cadloc || []).find(y => norm(y.nome) === norm(v) && norm(y.nome) !== norm(velho));
+  const igual = c.locais.find(y => y !== x.l && norm(y.nome) === norm(v));
+  // cadastro
+  DB.cadloc = DB.cadloc || [];
+  const reg = velho ? DB.cadloc.find(y => norm(y.nome) === norm(velho)) : null;
+  if (reg) { if (jaTem) DB.cadloc = DB.cadloc.filter(y => y !== reg); else reg.nome = v; } else if (!jaTem) DB.cadloc.push({ id: novoId(), nome: v });
+  // chamada aberta
+  if (x.l) x.l.nome = v;
+  // ministério linkado: cadastro dos irmãos e a chamada
+  if (String(velho).trim()) {
+    const d = dividirLoc(v);
+    DB.irmaos.forEach(ir => { if (catDe(ir) >= 0 && norm(locPadrao(ir)) === norm(velho)) { ir.cidade = d.cidade; ir.bairro = d.bairro; } });
+    DB.chamadas.forEach(ch => Object.values(ch.toca || {}).forEach(t => { if (t && norm(t.loc || '') === norm(velho)) t.loc = v; }));
+  }
+  guardar();
+  if (igual) { JUNTADAS.delete(c.id); setTimeout(() => juntarRepetidas(c, true), 300); }
+  UI.toast(igual || jaTem ? `“${v}” já existia: as duas viraram uma só${igual ? ', somando os números' : ''}.` : 'Nome trocado.', igual || jaTem ? 'info' : 'ok');
   setTimeout(edRedesenhar, igual ? 1200 : 0);
 });
 document.addEventListener('click', e => {
@@ -1642,14 +1725,60 @@ document.addEventListener('click', e => {
   if (x) {
     if (!x.classList.contains('conf')) { x.classList.add('conf'); x.querySelector('span').textContent = 'Confirmar'; setTimeout(() => { if (x.isConnected) { x.classList.remove('conf'); x.querySelector('span').textContent = 'Tirar'; } }, 3500); return; }
     const c = CHAM(); if (!c) return;
-    c.locais = c.locais.filter(l => l.id !== x.dataset.edx); if (CT_LOC === x.dataset.edx) CT_LOC = null;
-    guardar(); edRedesenhar(); UI.toast('Localidade tirada.', 'ok'); return;
+    const a = edAchar(c, x.dataset.edx), nome = a.nome || (a.l && a.l.nome) || '';
+    if (nome) DB.cadloc = (DB.cadloc || []).filter(y => norm(y.nome) !== norm(nome));
+    if (a.l) { c.locais = c.locais.filter(l => l !== a.l); if (CT_LOC === a.l.id) CT_LOC = null; }
+    guardar(); edRedesenhar(); UI.toast('Localidade tirada da lista.', 'ok'); return;
   }
   if (e.target.closest('[data-edlimpa]')) {
     const c = CHAM(); if (!c) return;
     c.locais = c.locais.filter(l => String(l.nome || '').trim() || totalLocal(l)); if (CT_LOC && !LOC(CT_LOC)) CT_LOC = null;
     guardar(); edRedesenhar(); UI.toast('Localidades “Sem nome” vazias tiradas.', 'ok');
   }
+});
+/* editar o ministério (separado dos outros irmãos): nome, cargo, localidade (da lista única) e tirar */
+const ED_MIN = { q: '' };
+function edMinHTML() {
+  const c = CHAM(), ps = palavras(ED_MIN.q);
+  const ls = DB.irmaos.filter(i => catDe(i) >= 0 && (!ps.length || casaBusca([i.nome, i.cargo, locPadrao(i)].join(' '), ps))).sort((a, b) => catDe(a) - catDe(b) || ordemNome(a, b));
+  let cat = -1;
+  return ls.length ? ls.map(i => { const k = catDe(i), h = k !== cat ? `<div class="pm-edm-cat">${esc(CATS_MIN[k] ? CATS_MIN[k][0] : 'Outros')}</div>` : ''; cat = k;
+    return `${h}<div class="pm-edm" data-edmrow="${i.id}"><input data-edmn="${i.id}" value="${esc(i.nome)}" aria-label="Nome" autocomplete="off">
+      <select data-edmc="${i.id}" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${norm(cg) === norm(i.cargo) ? ' selected' : ''}>${esc(cg)}</option>`).join('')}${CATS_MIN.some(([, cg]) => norm(cg) === norm(i.cargo)) ? '' : `<option selected>${esc(i.cargo)}</option>`}</select>
+      ${selLocMin(`data-edml="${i.id}" aria-label="Localidade"`, locPadrao(i), c)}
+      <button type="button" class="danger" data-edmx="${i.id}" title="Tirar do ministério">${ICO('trash')}<span>Tirar</span></button></div>`; }).join('')
+    : '<p class="ui-modal__p">Ninguém encontrado.</p>';
+}
+function edMinRedesenhar() { const el = document.getElementById('edMin'); if (el) el.innerHTML = edMinHTML(); }
+async function editarMinisterio() {
+  ED_MIN.q = '';
+  await UI.dialog({ title: 'Editar ministério', icon: 'users', wide: true,
+    body: `<div class="pm-busca" style="margin-bottom:8px">${ICO('search')}<input id="edMinQ" type="search" placeholder="Procurar nome, cargo ou localidade…" aria-label="Procurar"></div><div id="edMin" class="pm-edlocs pm-edmin">${edMinHTML()}</div><p class="ui-modal__p" style="margin-top:8px;font-size:13px">A localidade vem da mesma lista dos músicos. Mudou aqui, muda no cadastro do irmão.</p>`,
+    actions: [{ label: 'Pronto', value: 1, primary: true }] });
+  const c = CHAM(); if (c) { semPular(desenharLinhas); atualizarContagem(); atualizarTotais(); atualizarDatalists(); desenharCats && desenharCats(); }
+}
+function mudouIrmao(i) { guardar(); }
+document.addEventListener('input', e => { if (e.target && e.target.id === 'edMinQ') { ED_MIN.q = e.target.value; edMinRedesenhar(); } });
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t || !t.dataset) return;
+  const id = t.dataset.edmn || t.dataset.edmc || t.dataset.edml; if (!id) return;
+  const i = DB.irmaos.find(x => x.id === id); if (!i) return;
+  if (t.dataset.edmn) { const v = nomeBonito(t.value.replace(/\s+/g, ' ').trim()); if (!v) { t.value = i.nome; return; } i.nome = v; t.value = v; guardar(); UI.toast('Nome trocado.', 'ok'); return; }
+  if (t.dataset.edmc) { i.cargo = t.value; i.grupo = grupoDoCargo(t.value); guardar(); UI.toast('Cargo trocado.', 'ok'); edMinRedesenhar(); return; }
+  if (t.dataset.edml) {
+    let v = t.value; if (v === '__outra') { v = await pedirLocNova(); if (!v) { edMinRedesenhar(); return; } }
+    const antes = locPadrao(i), d = dividirLoc(v); i.cidade = d.cidade; i.bairro = d.bairro;
+    // na chamada aberta: se a localidade dele estava igual à do cadastro, acompanha
+    const c = CHAM(); if (c && c.toca && c.toca[id] && norm(c.toca[id].loc || '') === norm(antes)) c.toca[id].loc = v;
+    guardar(); UI.toast('Localidade trocada.', 'ok'); edMinRedesenhar();
+  }
+});
+document.addEventListener('click', e => {
+  const x = e.target.closest('[data-edmx]'); if (!x) return;
+  if (!x.classList.contains('conf')) { x.classList.add('conf'); x.querySelector('span').textContent = 'Confirmar'; setTimeout(() => { if (x.isConnected) { x.classList.remove('conf'); x.querySelector('span').textContent = 'Tirar'; } }, 3500); return; }
+  const id = x.dataset.edmx, k = DB.irmaos.findIndex(y => y.id === id); if (k < 0) return;
+  DB.irmaos.splice(k, 1); DB.chamadas.forEach(c => { if (c.marcas) delete c.marcas[id]; if (c.toca) delete c.toca[id]; });
+  guardar(); edMinRedesenhar(); UI.toast('Tirado do ministério.', 'ok');
 });
 function modoMus(m) { MUS_MODO = m; try { localStorage.setItem(KEY + '_musmodo', m); } catch (e) {} const c = CHAM(); if (c) { musBar(c); desenharMusicos(c, document.getElementById('locais'), true); } }
 function copiarLocais() {
@@ -1874,6 +2003,8 @@ function aplicarOp(db, op) {
     case 'm': { const c = ch(op.c); if (!c) return; c.donos = c.donos || {}; if (op.v) { c.marcas[op.i] = 'v'; if (op.pc != null) { if (op.pc) c.donos[op.i] = op.pc; else delete c.donos[op.i]; } else if (!c.donos[op.i]) c.donos[op.i] = meuDono(); } else { delete c.marcas[op.i]; delete c.donos[op.i]; } return; }
     case 'mc': { const c = ch(op.c); if (!c) return; c.marcas = {}; (op.lista || []).forEach(i => { c.marcas[i] = 'v'; }); if (op.donos) c.donos = Object.assign({}, op.donos); else { c.donos = c.donos || {}; Object.keys(c.donos).forEach(i => { if (!c.marcas[i]) delete c.donos[i]; }); (op.lista || []).forEach(i => { if (!c.donos[i]) c.donos[i] = meuDono(); }); } return; }
     case 'i': { let i = ir(op.id); if (!i) { i = { id: op.id, nome: '', instrumento: '', cidade: '', bairro: '', cargo: '', grupo: '' }; db.irmaos.push(i); } Object.assign(i, op.campos || {}); if (!i.grupo) i.grupo = grupoDoCargo(i.cargo); return; }
+    case 'lc': { db.cadloc = db.cadloc || []; const x = db.cadloc.find(y => y.id === op.id); if (x) x.nome = op.nome; else db.cadloc.push({ id: op.id, nome: op.nome }); return; }
+    case 'lc-': { db.cadloc = (db.cadloc || []).filter(y => y.id !== op.id); return; }
     case 'i-': { const k = db.irmaos.findIndex(i => i.id === op.id); if (k >= 0) db.irmaos.splice(k, 1); db.chamadas.forEach(c => { delete c.marcas[op.id]; if (c.toca) delete c.toca[op.id]; }); return; }
     case 'c': { let c = ch(op.id); if (!c) { c = { id: op.id, data: '', ocasiao: '', local: '', obs: '', tipo: 'nomes', grupos: '', marcas: {}, donos: {}, locais: [], toca: {} }; db.chamadas.push(c); } Object.assign(c, op.campos || {}); if (c.tipo !== 'regional') c.tipo = 'nomes'; return; }
     case 'l': {
@@ -1914,6 +2045,9 @@ function diferencas(de, para) {
     if (!o || Object.keys(campos).length) ops.push({ t: 'i', id, campos });
   });
   aI.forEach((i, id) => { if (!bI.has(id)) ops.push({ t: 'i-', id }); });
+  const aL = new Map((de.cadloc || []).map(x => [x.id, x])), bL = new Map((para.cadloc || []).map(x => [x.id, x]));
+  bL.forEach((x, id) => { const o = aL.get(id); if (!o || o.nome !== x.nome) ops.push({ t: 'lc', id, nome: x.nome }); });
+  aL.forEach((x, id) => { if (!bL.has(id)) ops.push({ t: 'lc-', id }); });
   const aC = new Map(de.chamadas.map(c => [c.id, c])), bC = new Map(para.chamadas.map(c => [c.id, c]));
   bC.forEach((c, id) => {
     const o = aC.get(id), campos = {};
@@ -2215,6 +2349,8 @@ async function pausarVivo(pausar) {
     entrarPausa(); 
     UI.toast('Tempo real desligado para todos. Pode mexer à vontade: fica guardado neste aparelho. Ligue de novo para enviar.', { type: 'info', duration: 8000 });
   } else {
+    // ligar também pede confirmação: um toque sem querer no aviso "Desligado" ligava para todo mundo
+    if (!(await UI.confirm('Ligar o tempo real para todos?', 'Todos (inclusive quem está pelo link) voltam a ficar ao vivo e o que cada um fez enquanto estava desligado é enviado e juntado.', { ok: 'Ligar para todos', cancel: 'Deixar desligado' }))) return;
     const r = await apiVivo('pausa', 0);
     if (!r || !r.ok) { UI.toast('Não foi possível ligar agora (sem internet?). O que você fez continua guardado neste aparelho.', 'error'); return; }
     sairPausa('Tempo real ligado para todos: suas mudanças foram enviadas e as dos outros chegaram.');

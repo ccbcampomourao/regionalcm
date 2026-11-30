@@ -84,6 +84,8 @@ export class SalaPresencaMusical extends DurableObject {
       this.sql.exec('CREATE TABLE IF NOT EXISTS alias (c TEXT NOT NULL, de TEXT NOT NULL, para TEXT NOT NULL, PRIMARY KEY (c, de))');
       // lotes já gravados: se o aparelho mandar de novo (caiu a internet antes da confirmação), não soma duas vezes
       this.sql.exec('CREATE TABLE IF NOT EXISTS lotes (id TEXT PRIMARY KEY, em INTEGER)');
+      // cadastro de localidades (uma lista só para ministério, músicos e links)
+      this.sql.exec('CREATE TABLE IF NOT EXISTS cadloc (id TEXT PRIMARY KEY, nome TEXT NOT NULL)');
       if (!this.meta('iniciado')) {
         // primeira vez: começa com a lista que já estava salva na nuvem
         try { this.importar(JSON.parse(await carregarListaJSON(env, REGIAO, ARQ + '.json'))); } catch (e) { /* ainda não havia lista */ }
@@ -102,6 +104,7 @@ export class SalaPresencaMusical extends DurableObject {
   importar(db) {
     db = db && typeof db === 'object' ? db : {};
     this.sql.exec('DELETE FROM irmaos'); this.sql.exec('DELETE FROM chamadas'); this.sql.exec('DELETE FROM marcas'); this.sql.exec('DELETE FROM locais'); this.sql.exec('DELETE FROM toca');
+    if (Array.isArray(db.cadloc)) { this.sql.exec('DELETE FROM cadloc'); db.cadloc.forEach(x => { if (x && idOk(x.id) && String(x.nome || '').trim()) this.sql.exec('INSERT OR REPLACE INTO cadloc (id, nome) VALUES (?, ?)', x.id, txt(x.nome, 120).trim()); }); }
     (Array.isArray(db.irmaos) ? db.irmaos : []).forEach(i => {
       if (!i || !idOk(i.id)) return;
       this.sql.exec('INSERT OR REPLACE INTO irmaos (id, dados) VALUES (?, ?)', i.id, JSON.stringify(so(i, CAMPOS_I)));
@@ -128,7 +131,8 @@ export class SalaPresencaMusical extends DurableObject {
     const toca = {};
     for (const r of this.sql.exec('SELECT c, i, dados FROM toca')) { const d = JSON.parse(r.dados); (toca[r.c] = toca[r.c] || {})[r.i] = { inst: d.inst || '', loc: d.loc || '' }; }
     const chamadas = [...this.sql.exec('SELECT id, dados FROM chamadas')].map(r => Object.assign({ id: r.id }, JSON.parse(r.dados), { marcas: marcas[r.id] || {}, donos: donos[r.id] || {}, locais: locais[r.id] || [], toca: toca[r.id] || {} }, links[r.id] ? { link: links[r.id] } : {}, linksOrg[r.id] ? { linkOrg: linksOrg[r.id] } : {}));
-    return { versao: 2, atualizado: +(this.meta('atualizado') || 0), irmaos, chamadas };
+    const cadloc = this.sql.exec('SELECT id, nome FROM cadloc').toArray().map(x => ({ id: x.id, nome: x.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+    return { versao: 2, atualizado: +(this.meta('atualizado') || 0), irmaos, chamadas, cadloc };
   }
 
   // o que quem entra pelo link vê: só aquela chamada e o ministério (nada dos músicos por nome)
@@ -157,11 +161,13 @@ export class SalaPresencaMusical extends DurableObject {
     const pos = n => { n = String(n || '').replace(/\s+/g, ' ').trim(); if (n && !vistas.has(normal(n))) vistas.set(normal(n), n); };
     for (const x of this.sql.exec('SELECT dados FROM locais')) pos(JSON.parse(x.dados).nome);
     for (const x of this.sql.exec('SELECT dados FROM irmaos')) { const d = JSON.parse(x.dados); pos([d.cidade, d.bairro].map(v => String(v || '').trim()).filter(Boolean).join(' - ')); }
-    const todasLocs = [...vistas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+    const cad = this.sql.exec('SELECT id, nome FROM cadloc').toArray().map(x => ({ id: x.id, nome: x.nome }));
+    // com cadastro de localidades: só ele vale (o que foi tirado some dos links)
+    const todasLocs = cad.length ? cad.map(x => x.nome).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })) : [...vistas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
     const chamada = { id: c, data: ch.data || '', ocasiao: ch.ocasiao || '', local: ch.local || '', tipo: ch.tipo || 'nomes' };
     // link das organistas: só as localidades e a contagem (nada do ministério)
-    if (eu.modo === 'org') return { modo: 'org', chamada, irmaos: [], marcas: {}, locais, toca: {}, antes: {}, antesLocs, todasLocs };
-    return { modo: '', chamada, irmaos, marcas, locais, toca, antes, antesLocs, todasLocs };
+    if (eu.modo === 'org') return { modo: 'org', chamada, irmaos: [], marcas: {}, locais, toca: {}, antes: {}, antesLocs, todasLocs, cadloc: cad };
+    return { modo: '', chamada, irmaos, marcas, locais, toca, antes, antesLocs, todasLocs, cadloc: cad };
   }
 
   // pelo link só vale: marcar presença (desmarcar só o que o próprio aparelho marcou),
@@ -219,6 +225,7 @@ export class SalaPresencaMusical extends DurableObject {
     const out = [];
     let fechar = false;
     ops.forEach(op => {
+      if (op.t === 'lc' || op.t === 'lc-') { out.push(op.corr ? Object.assign({}, op, { corr: undefined }) : op); return; }   // cadastro de localidades: todos os links
       if (eu.modo === 'org' && op.t !== 'l' && op.t !== 'l-' && op.t !== 'c' && op.t !== 'c-' && op.t !== 'link-' && op.t !== 'tudo') return;
       if ((op.t === 'm' || op.t === 'mc' || op.t === 'l' || op.t === 'l-' || op.t === 'x') && op.c === eu.c) out.push(op.t === 'm' ? Object.assign({}, op, { meu: meuNoLink(op.pc, eu) ? 1 : 0, pc: undefined }) : op.t === 'mc' ? Object.assign({}, op, { donos: undefined, meus: (op.lista || []).filter(i => meuNoLink((op.donos || {})[i], eu)) }) : op);
       else if (op.t === 'c' && op.id === eu.c) out.push({ t: 'c', id: op.id, campos: so(op.campos, ['data', 'ocasiao', 'local', 'tipo']) });
@@ -301,6 +308,18 @@ export class SalaPresencaMusical extends DurableObject {
         const campos = so(op.campos, CAMPOS_I);
         this.mesclar('irmaos', op.id, campos);
         return { t: 'i', id: op.id, campos };
+      }
+      case 'lc': {  // cadastro de localidades: nova ou nome trocado (não deixa duas com o mesmo nome)
+        if (eu.link || !idOk(op.id)) return null;
+        const nome = txt(op.nome, 120).replace(/\s+/g, ' ').trim(); if (!nome) return null;
+        for (const x of this.sql.exec('SELECT id, nome FROM cadloc')) { if (x.id !== op.id && normal(x.nome) === normal(nome)) return this.existe('cadloc', op.id) ? null : { t: 'lc-', id: op.id, corr: 1 }; }
+        this.sql.exec('INSERT OR REPLACE INTO cadloc (id, nome) VALUES (?, ?)', op.id, nome);
+        return { t: 'lc', id: op.id, nome };
+      }
+      case 'lc-': {
+        if (eu.link || !idOk(op.id)) return null;
+        this.sql.exec('DELETE FROM cadloc WHERE id = ?', op.id);
+        return { t: 'lc-', id: op.id };
       }
       case 'i-': {
         if (!idOk(op.id)) return null;
