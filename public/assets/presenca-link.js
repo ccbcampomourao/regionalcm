@@ -380,13 +380,12 @@
     const usados = new Set(); S.locais.forEach(l => Object.keys(l.inst).forEach(k => usados.add(k)));
     const lista = [...new Set(FORM_INST.concat([...usados]))];
     el.innerHTML = `<div class="lf">
-      <label class="ct-lab" for="lfLoc">1. Localidade</label>${selLocHTML('lfLoc')}
-      <label class="ct-lab lf-l2">2. Toque nos instrumentos (cada toque soma 1)</label>
+      <label class="ct-lab lf-l2">Toque nos instrumentos (cada toque soma 1)</label>
       <div class="lf-inst">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => botaoInst(k)).join('')}</div>` : ''; }).join('')}</div>
       <div class="lf-feed" id="lfFeed"></div>
       <div class="lf-res" id="lfRes"></div>
       <div class="lf-espaco" aria-hidden="true"></div>
-      <div class="lf-barra" id="lfBarra" role="region" aria-label="Lançar"></div></div>`;
+      <div class="lf-barra" id="lfBarra" role="region" aria-label="Localidade e lançar">${barraLocHTML('lfLoc')}<div class="lf-b-linha" id="lfBarInfo"></div></div></div>`;
     lfFeed(); lfResumo(); lfBarra();
   }
   function botaoInst(k) {
@@ -394,12 +393,17 @@
     return `<button type="button" data-lf="${esc(k)}" class="${n ? 'sel' : ''}" aria-pressed="${n ? 'true' : 'false'}">${esc(k)}${n ? `<i class="lf-n">${n}</i><span class="lf-m" data-lfm="${esc(k)}" role="button" aria-label="Tirar 1 ${esc(k)}">−</span>` : ''}</button>`;
   }
   // barra que acompanha a página no celular: o que vai ser lançado + botão Lançar
+  // a localidade fica na própria barra de baixo, junto do Lançar
+  function barraLocHTML(id) {
+    const h = selLocHTML(id).replace(/lfNova/g, id === 'ogLoc' ? 'ogNova' : 'lfNova');
+    return `<div class="lf-b-loc">${ICO('pin')}${h}</div>`;
+  }
   function lfBarra() {
-    const el = document.getElementById('lfBarra') || document.getElementById('ogBarra'); if (!el) return;
+    const el = document.getElementById('lfBarInfo'); if (!el) return;
     const org = S.modo === 'org', n = org ? LF.qtd : selTotal();
     const itens = org ? `${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}` : Object.keys(LF.sel).sort(ordInst).map(k => `${LF.sel[k]} ${esc(k)}`).join(' · ');
     const falta = !LF.loc ? 'Escolha a localidade' : !n ? 'Toque nos instrumentos' : '';
-    el.innerHTML = `<div class="lf-b-txt"><b>${esc(LF.loc || 'Sem localidade')}</b><small>${falta && !(org && LF.loc) ? falta : itens}</small></div>
+    el.innerHTML = `<div class="lf-b-txt"><b>${falta && !(org && LF.loc) ? falta : (org ? 'Organistas' : 'Para lançar')}</b><small>${LF.loc ? itens || '—' : 'escolha acima'}</small></div>
       ${!org && n ? `<button type="button" class="lf-b-limpar" data-lflimpa>Limpar</button>` : ''}
       <button type="button" class="primary lf-b-ok" id="lfOk"${LF.loc && n ? '' : ' disabled'}>${ICO('check')}Lançar${n ? ' ' + n : ''}</button>`;
   }
@@ -445,12 +449,17 @@
       body: `<p class="ui-modal__p">Você marcou ${itens} em <b>${esc(LF.loc || 'nenhuma localidade')}</b> e ainda <b>não lançou</b>.</p><p class="ui-modal__p">Mudando para ${novo}, essas marcações são apagadas (não são lançadas).</p>`,
       actions: [{ label: 'Cancelar', value: false }, { label: 'Mudar', value: true, primary: true, icon: 'arrow-right' }]
     });
-    if (ok) { LF.sel = {}; lfEscolherLoc(v); }
+    if (ok) { const ks = Object.keys(LF.sel); LF.sel = {}; ks.forEach(atualizarBotao); lfEscolherLoc(v); }
     else { const s2 = document.getElementById(sel.id); if (s2) s2.value = nomesLocs().find(x => norm(x) === norm(LF.loc)) || LF.loc || ''; }
   }
   function lfEscolherLoc(v) {
-    if (v === '__outra') { LF.outra = true; if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
+    if (v === '__outra') { LF.outra = true; const b = document.querySelector('.lf-b-loc'); if (b) { const t = document.createElement('div'); t.innerHTML = barraLocHTML(S.modo === 'org' ? 'ogLoc' : 'lfLoc'); b.replaceWith(t.firstChild); } else if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
+    const eraOutra = LF.outra;
     LF.outra = false; LF.loc = v; try { localStorage.setItem('pm_link_lfloc_' + CODIGO, v); } catch (e) {}
+    // só a barra e o resumo mudam (a página não pula)
+    const b = document.querySelector('.lf-b-loc');
+    if (b && !eraOutra) { lfBarra(); if (S.modo === 'org') desenharOrgResumo(); else lfResumo(); return; }
+    if (b) { const id = S.modo === 'org' ? 'ogLoc' : 'lfLoc'; const t = document.createElement('div'); t.innerHTML = barraLocHTML(id); b.replaceWith(t.firstChild); lfBarra(); if (S.modo === 'org') desenharOrgResumo(); else lfResumo(); return; }
     if (S.modo === 'org') desenharOrg(); else desenharForm();
   }
   function flash(b, txt, depois) { if (!b) return; const o = depois || b.innerHTML; b.classList.add('ok'); b.innerHTML = txt; setTimeout(() => { b.classList.remove('ok'); b.innerHTML = o; }, 800); }
@@ -488,13 +497,12 @@
     const sub = document.getElementById('sub'); if (sub) sub.textContent = [S.chamada.ocasiao || 'Ensaio Regional', dataLonga(S.chamada.data)].filter(Boolean).join(' · ');
     el.innerHTML = `<div class="cont" id="ogTot"></div>
       <div class="lf og-f">
-        <label class="ct-lab" for="ogLoc">Localidade</label>${selLocHTML('ogLoc').replace(/lfNova/g, 'ogNova')}
         <div class="lf-p2 og-q"><label class="ct-lab">Quantas organistas?</label>${qtdHTML()}</div>
         <div class="lf-feed" id="ogFeed"></div>
       </div>
       <h2 class="sec">Organistas por localidade</h2><div class="og-lista" id="ogLista"></div>
-      <p class="dica">Escolha a localidade e a quantidade e toque em <b>Lançar</b> (embaixo). Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
-      <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Lançar"></div>`;
+      <p class="dica">Escolha a quantidade e, embaixo, a localidade; depois toque em <b>Lançar</b>. Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
+      <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Localidade e lançar">${barraLocHTML('ogLoc')}<div class="lf-b-linha" id="lfBarInfo"></div></div>`;
     desenharOrgResumo(); lfFeed(); lfBarra();
   }
   function desenharOrgResumo() {
