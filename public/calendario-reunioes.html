@@ -598,6 +598,26 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 .dias.v3 .m3{font-size:.6em;line-height:1.25;color:#262626;margin-top:.05em}
 .dias.v3 .m3 .sep{margin:0 .4em;color:#6d7f99}
 .dias.v3 .f3{font-weight:700;font-style:italic;font-size:.78em}
+
+/* ===== meses azul e branco (v145): cabeçalho/rodapé compactos, linhas baixas, dia abreviado e horário logo depois ===== */
+.pg.mes.azul{padding:5mm 5mm 4mm}
+.pg.mes.azul .top{padding-bottom:3px;margin-bottom:2px}
+.pg.mes.azul .top h2{font-size:18pt}
+.pg.mes.azul .top span{font-size:8pt;line-height:1.2}
+.pg.mes.azul .rod{font-size:7pt;margin-top:.6mm}
+.dias.v3 .r3{grid-template-columns:2.1em 2.6em 1fr;flex:0 0 auto}
+.dias.v3 .r3>div{padding:.04em .4em}
+.dias.v3 .d3,.dias.v3 .r3.tem .d3{font-size:.9em}
+.dias.v3 .w3,.dias.v3 .r3.tem .w3,.dias.v3 .r3.dom .w3{font-size:.72em;font-weight:700;letter-spacing:.03em;text-align:center}
+.dias.v3 .e3{padding-top:.04em!important;padding-bottom:.04em!important}
+.dias.v3 .s3{display:grid;grid-template-columns:2.4em 1fr;gap:0 .55em;align-items:baseline}
+.dias.v3 .r3>.e3{padding-left:.25em}
+.dias.v3 .s3+.s3{margin-top:.05em;padding-top:.05em}
+.dias.v3 .h3{font-weight:700;font-size:.82em;white-space:nowrap}
+.dias.v3 .t3{font-weight:700;font-size:.82em;line-height:1.15}
+.dias.v3 .lc3{display:inline-block;white-space:nowrap;font-weight:600;color:#1f3864}
+.dias.v3 .s3.f3{font-size:1em}
+.dias.v3 .f3 .t3{font-style:italic}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
@@ -939,11 +959,13 @@ function paginaMesAzul(m){
     const w=new Date(y,m,d).getDay(),k=kk(m,d),fs=ff[k]||[];
     const es=(S.dias[k]||[]).map((e,i)=>[e,i]).sort((a,b)=>minutos(a[0].h)-minutos(b[0].h)||a[1]-b[1]).map(x=>x[0]);
     const tem=es.length||fs.length;
-    const ev=fs.map(f=>`<div class="f3">${esc(f.n)}${f.t=='fac'?'':' (feriado)'}</div>`).join('')+es.map(e=>{
-      const p=[];if(e.l&&e.l.trim())p.push(esc(e.l.trim()));if(e.a&&e.a.trim())p.push('Atende '+esc(e.a.trim()));const cv=cvTexto(e);if(cv)p.push(cv);
+    // como nas listas de serviço: dia | dia da semana | horário | reunião | localidade
+    // (os convocados não saem no PDF; a localidade nunca quebra no meio: se não couber, desce inteira)
+    const ev=fs.map(f=>`<div class="s3 f3"><span class="h3"></span><span class="t3">${esc(f.n)}${f.t=='fac'?'':' (feriado)'}</span></div>`).join('')+es.map(e=>{
       const h=e.h?hr(e.h).replace(/min$/,''):'';
-      return `<div class="s3"><div class="t3">${esc(e.x)}${h?` <span class="h3">— ${esc(h)}</span>`:''}</div>${p.length?`<div class="m3">${p.join('<span class="sep">·</span>')}</div>`:''}</div>`}).join('');
-    rows+=`<div class="r3${d%2?'':' par'}${tem?' tem':''}${w==0?' dom':''}"><div class="d3">${d}</div><div class="w3">${SEMX[w]}</div><div class="e3">${ev}</div></div>`;
+      const lc=(e.l||'').trim(),at=(e.a||'').trim();
+      return `<div class="s3"><span class="h3">${esc(h)}</span><span class="t3">${esc(e.x)}${lc?` <span class="lc3">| ${esc(lc)}</span>`:''}${at?` <span class="lc3">| Atende ${esc(at)}</span>`:''}</span></div>`}).join('');
+    rows+=`<div class="r3${d%2?'':' par'}${tem?' tem':''}${w==0?' dom':''}"><div class="d3">${d}</div><div class="w3">${SEM3[w]}</div><div class="e3">${ev}</div></div>`;
   }
   return `<div class="pg mes azul"><div class="top"><h2>${MESES[m].toUpperCase()}</h2><span>${esc(S.meta.org)}<br>${esc(S.meta.sub)} · ${esc(S.meta.ano)}</span></div><div class="dias v3">${rows}</div><div class="rod">${esc(S.meta.rod)}</div></div>`;
 }
@@ -1218,7 +1240,7 @@ function caber(root){
 }
 /* Mesmo tamanho de letra em TODOS os meses: o maior (até FONTE_MAX) que faz todos caberem na página.
    FONTE_PISO: um mês cheio demais não puxa o ano todo para baixo desse tamanho; só ele diminui (exceção). */
-const FONTE_MAX=16,FONTE_PISO=12;
+const FONTE_MAX=18,FONTE_PISO=12;
 let FONTE_MES=FONTE_MAX;
 let FONTE_CHAVE='';
 function calcularFonteMes(forcar){
@@ -1241,7 +1263,13 @@ function calcularFonteMes(forcar){
   FONTE_MES=fs;return fs;
 }
 /* Aplica o tamanho único; só se algum mês ainda não couber (não deveria), reduz aquele mês */
-function ajustar(root){root.querySelectorAll('.dias').forEach(d=>{let fs=FONTE_MES,n=0;d.style.fontSize=fs+'pt';while(d.scrollHeight>d.clientHeight+1&&fs>2&&n++<100){fs-=.25;d.style.fontSize=fs+'pt'}})}
+/* meses azul e branco: cada mês usa a maior letra que cabe nele (até FONTE_MAX), assim a folha fica cheia */
+function ajustar(root){root.querySelectorAll('.dias').forEach(d=>{
+  const v3=d.classList.contains('v3');let fs=v3?FONTE_MAX:FONTE_MES,n=0;d.style.fontSize=fs+'pt';
+  // azul: mede até o fim da última linha e deixa uma folguinha (a impressão mede um pouco diferente da tela)
+  const estoura=v3?()=>{const z=d.getBoundingClientRect(),u=d.lastElementChild;return d.scrollHeight>d.clientHeight+1||(u&&(u.getBoundingClientRect().bottom-z.top)>(z.height-(z.height*.012)))}:()=>d.scrollHeight>d.clientHeight+1;
+  while(estoura()&&fs>2&&n++<100){fs-=.25;d.style.fontSize=fs+'pt'}
+})}
 function prepararImpressao(){
   calcularFonteMes(true);
   const el=document.getElementById('print');

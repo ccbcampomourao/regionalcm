@@ -590,7 +590,7 @@ function desenharChamada() {
       <div class="campo"><label>Hino cantado</label><input data-c="hino" inputmode="numeric" value="${esc(c.hino)}" placeholder="ex.: 1"></div>
       <div class="campo"><label>Capítulo</label><input data-c="capitulo" inputmode="numeric" value="${esc(c.capitulo)}" placeholder="ex.: 1"></div>
       <div class="campo s2"><label>Livro</label><input data-c="livro" list="dlLivros" value="${esc(c.livro)}" placeholder="ex.: Josué"></div>
-      <div class="campo s4"><label>Regente</label><input data-c="regente" value="${esc(c.regente)}" placeholder="ex.: Jonas Mafra - Ribeirão Preto"></div>
+      <div class="campo s4"><label>Regente(s)</label>${regentesHTML(c)}</div>
       <div class="campo s4"><label>Hinos ensaiados <small>(na ordem, separados por espaço ou vírgula)</small></label><input data-c="hinos" value="${esc(c.hinos)}" placeholder="ex.: 374 63 257 17"></div>
     </div>
     <div class="pm-rel-wrap" id="pmTotais"></div></section>` : ''}`;
@@ -1321,7 +1321,7 @@ function relTabelaHTML(c, cheio) {
 <div class="selo"><span>${esc(cid.toUpperCase())}</span><b>${dt ? `${dt.d} de ${MESES[dt.m - 1]} de ${dt.y}` : '____ de __________ de ____'}</b></div></header>
 <section class="bx"><div class="tab">Atendimento</div><div class="at">
 <p>Iniciou-se este Ensaio Regional Musical em Nome do Senhor Jesus com uma oração, sendo presidida pelo irmão ${f(c.presidente, 40)}, após cantar o hino ${f(c.hino, 6)}, Deus revelou sua Bendita Palavra no capítulo ${f(c.capitulo, 6)} do livro de ${f(c.livro, 18)}.</p>
-<p class="reg"><span>Regente</span>${f(c.regente, 40)}</p></div></section>
+<p class="reg"><span>${regentesDe(c).length > 1 ? 'Regentes' : 'Regente'}</span>${f(regentesDe(c).join(', '), 40)}</p></div></section>
 <section class="bx"><div class="hd"><div class="tab">Resumo</div><div class="tab">Hinos ensaiados</div></div>
 <table><colgroup><col style="width:6mm"><col style="width:52%"><col style="width:12%"><col></colgroup><tbody>${corpo}</tbody></table></section></div>`;
 }
@@ -1450,6 +1450,25 @@ function juntarRepetidas(c, calado) {
   VIVO.fila.push(lote); gravarFila(); VIVO.ws.send(JSON.stringify(Object.assign({ t: 'ops' }, lote)));
   if (!calado) UI.toast('Havia localidades repetidas com o mesmo nome: foram juntadas numa só (os números foram somados).', { type: 'info', duration: 7000 });
 }
+/* regentes: pode ter mais de um; guardados um por linha no campo "regente" */
+const regentesDe = c => String((c && c.regente) || '').split('\n').map(x => x.trim()).filter(Boolean);
+function regentesHTML(c) {
+  const l = regentesDe(c); if (!l.length) l.push('');
+  return `<div class="pm-regs">${l.map((x, k) => `<div class="pm-reg"><input data-reg value="${esc(x)}" placeholder="ex.: Jonas Mafra - Ribeirão Preto" aria-label="Regente ${k + 1}" autocomplete="off"><button type="button" class="pm-reg-x" data-regx title="Tirar este regente" aria-label="Tirar este regente">${ICO('x')}</button></div>`).join('')}
+    <button type="button" class="pm-reg-mais" data-regmais>${ICO('plus')}Outro regente</button></div>`;
+}
+function redesenharRegentes(c) { document.querySelectorAll('.pm-regs').forEach(w => { const t = document.createElement('div'); t.innerHTML = regentesHTML(c); w.replaceWith(t.firstElementChild); }); }
+function lerRegentes(w) { return [...w.querySelectorAll('[data-reg]')].map(i => i.value.trim()).filter(Boolean).join('\n'); }
+document.addEventListener('input', e => {
+  const i = e.target.closest && e.target.closest('[data-reg]'); if (!i) return;
+  const c = CHAM(), w = i.closest('.pm-regs'); if (!c || !w) return;
+  c.regente = lerRegentes(w); guardar(); atualizarTotais();
+});
+document.addEventListener('click', e => {
+  const c = CHAM(); if (!c) return;
+  if (e.target.closest('[data-regmais]')) { const w = e.target.closest('.pm-regs'), d = document.createElement('div'); d.className = 'pm-reg'; d.innerHTML = `<input data-reg placeholder="ex.: Jonas Mafra - Ribeirão Preto" aria-label="Outro regente" autocomplete="off"><button type="button" class="pm-reg-x" data-regx title="Tirar este regente" aria-label="Tirar este regente">${ICO('x')}</button>`; w.insertBefore(d, e.target.closest('[data-regmais]')); d.querySelector('input').focus(); return; }
+  const x = e.target.closest('[data-regx]'); if (x) { const w = x.closest('.pm-regs'); x.closest('.pm-reg').remove(); c.regente = lerRegentes(w); guardar(); atualizarTotais(); if (!w.querySelector('[data-reg]')) redesenharRegentes(c); sugestoesAtendimento(c); }
+});
 function desenharRegional(c, el) {
   setTimeout(() => { limparSemNome(c); juntarRepetidas(c); semearCadloc(); }, 0);
   const k = contar(c), n = passoDe(c);
@@ -1474,7 +1493,7 @@ function desenharRegional(c, el) {
         <div class="campo"><label>Hino cantado</label><input data-c="hino" inputmode="numeric" value="${esc(c.hino)}" placeholder="ex.: 1"></div>
         <div class="campo"><label>Capítulo</label><input data-c="capitulo" inputmode="numeric" value="${esc(c.capitulo)}" placeholder="ex.: 1"></div>
         <div class="campo s2"><label>Livro</label><input data-c="livro" list="dlLivros" value="${esc(c.livro)}" placeholder="ex.: Josué"></div>
-        <div class="campo s4"><label>Regente</label><input data-c="regente" value="${esc(c.regente)}" placeholder="ex.: Jonas Mafra - Ribeirão Preto"><div class="pm-sug" id="sugReg"></div></div>
+        <div class="campo s4"><label>Regente(s)</label>${regentesHTML(c)}<div class="pm-sug" id="sugReg"></div></div>
         <div class="campo s4"><label>Observação <small>(sai no PDF da lista)</small></label><input data-c="obs" value="${esc(c.obs)}" placeholder="Opcional"></div>
       </div>
     </section>
@@ -1482,22 +1501,7 @@ function desenharRegional(c, el) {
   </div>
 
   <div class="pm-passo${n === 2 ? ' on' : ''}" data-p="2">
-    <section class="bloco pm-qc-b">
-      <div class="pm-qc">
-        <div class="pm-qc-e">
-          <label class="pm-qc-l" for="qc">Quem chegou?</label>
-          <div class="pm-qc-in">${ICO('search')}<input id="qc" autocomplete="off" placeholder="2 ou 3 letras do nome, cargo ou localidade" value="${esc(QC.q)}" aria-describedby="qcDica"></div>
-          <div class="pm-qc-res" id="qcRes" role="listbox"></div>
-          <div class="pm-qc-inst" id="qcInst" hidden></div>
-          <p class="dica" id="qcDica"><b>Enter</b> marca o primeiro (↑↓ escolhem outro) e a caixa fica pronta para o próximo. Se ele tocou, toque no instrumento${matchMedia('(min-width: 761px)').matches ? ' (ou aperte o número)' : ''}.</p>
-        </div>
-        <div class="pm-qc-d">
-          <h4>Por cargo</h4><div class="pm-qc-cargos" id="qcCargos"></div>
-          <h4>Marcados agora</h4><div class="pm-qc-feed" id="qcFeed"></div>
-        </div>
-      </div>
-    </section>
-    <section class="bloco"><h3><span class="bi">${ICO('users')}</span><span>Lista completa por cargo<br><small>Para conferir ou marcar sem digitar</small></span><em id="emFiltro"></em></h3>
+    <section class="bloco"><h3><span class="bi">${ICO('users')}</span><span>Ministério<br><small>Procure pelo nome, cargo ou localidade e toque para marcar</small></span><em id="emFiltro"></em></h3>
       ${!k.t ? `<div class="pm-imp">${ICO('users')}<div><b>Ainda não há ministério na lista</b><small>Puxe os anciães, diáconos, cooperadores e encarregados do Relatório de Igrejas (ou acrescente um por um).</small></div><button type="button" class="primary" onclick="puxarMinisterio()">${ICO('refresh')}Puxar do Relatório</button></div>` : ''}
       <div class="pm-cats" id="pmCats" role="tablist" aria-label="Ministério"></div>
       <div class="pm-filtros">
@@ -1548,11 +1552,12 @@ function sugestoesAtendimento(c) {
   const fmt = i => (norm(i.cargo).startsWith('cooperador') ? 'cooperador ' : String(i.cargo || '').toLowerCase() + ' ') + i.nome;
   if (sp) { const l = DB.irmaos.filter(i => c.marcas[i.id] === 'v' && /ancia|diacon/.test(norm(i.cargo))).sort((a, b) => ordemCargo(a.cargo) - ordemCargo(b.cargo) || ordemNome(a, b)).slice(0, 6).filter(i => fmt(i) !== c.presidente);
     sp.innerHTML = l.map(i => `<button type="button" data-sug="presidente" data-v="${esc(fmt(i))}">${esc(i.nome.split(' ').slice(0, 2).join(' '))}</button>`).join(''); }
-  if (sr) { const a = ensaioAnterior(c); sr.innerHTML = a && a.regente && a.regente !== c.regente ? `<button type="button" data-sug="regente" data-v="${esc(a.regente)}">último ensaio: ${esc(a.regente)}</button>` : ''; }
+  if (sr) { const a = ensaioAnterior(c), tem = new Set(regentesDe(c).map(norm)); sr.innerHTML = a ? regentesDe(a).filter(x => !tem.has(norm(x))).map(x => `<button type="button" data-sug="regente" data-v="${esc(x)}">último ensaio: ${esc(x)}</button>`).join('') : ''; }
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-sug]'); if (!b) return;
   const c = CHAM(); if (!c) return;
+  if (b.dataset.sug === 'regente') { c.regente = regentesDe(c).concat([b.dataset.v]).join('\n'); guardar(); redesenharRegentes(c); atualizarTotais(); sugestoesAtendimento(c); return; }
   c[b.dataset.sug] = b.dataset.v; const inp = document.querySelector(`[data-c="${b.dataset.sug}"]`); if (inp) inp.value = b.dataset.v;
   guardar(); atualizarTotais();
 });
@@ -2225,7 +2230,7 @@ function mostrarMudancas(ops) {
     if (heroi) {
       const cc = CHAM(), h = document.querySelector('.heroi');
       if (cc && h) { h.querySelector('.h-tit small').textContent = diaSemana(cc.data); h.querySelector('h2').textContent = dataLonga(cc.data); h.querySelector('.h-sub').textContent = [cc.ocasiao, cc.local].filter(Boolean).join(' · ') || 'Chamada'; }
-      Object.keys(heroi.campos || {}).forEach(k => { const inp = document.querySelector(`[data-c="${k}"]`); if (inp && !focado(inp) && cc) inp.value = cc[k] || ''; });
+      Object.keys(heroi.campos || {}).forEach(k => { if (k === 'regente') { const w = document.querySelector('.pm-regs'); if (w && cc && !w.contains(document.activeElement)) redesenharRegentes(cc); return; } const inp = document.querySelector(`[data-c="${k}"]`); if (inp && !focado(inp) && cc) inp.value = cc[k] || ''; });
       if (!totais) atualizarTotais();
     }
     if ((linhas || linhasMarcar.size) && QC.q) qcDesenhar();

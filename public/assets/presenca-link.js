@@ -215,12 +215,6 @@
     const el = document.getElementById('corpo'); if (!el) return;
     if (ABA === 'min') {
       el.innerHTML = `<div class="cont" id="contMin"></div>
-        <div class="qc"><label for="qc">Quem chegou?</label>
-          <div class="busca grande">${ICO('search')}<input id="qc" type="search" placeholder="Poucas letras do nome ou da localidade" value="${esc(QC.q)}" autocomplete="off"></div>
-          <div class="qc-res" id="qcRes"></div>
-          <div class="qc-inst" id="qcInst" hidden></div>
-          <div class="qc-feed" id="qcFeed"></div></div>
-        <h2 class="sec">Lista completa</h2>
         <div class="busca">${ICO('search')}<input id="busca" type="search" placeholder="Procurar nome ou localidade" value="${esc(BUSCA)}" autocomplete="off"></div>
         <select id="fLoc" class="floc" aria-label="Localidade">${opcoesLoc()}</select>
         <div class="lista" id="lista"></div>
@@ -235,12 +229,11 @@
         <datalist id="dlCid">${[...new Set(S.irmaos.map(i => i.cidade).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
         <datalist id="dlBai">${[...new Set(S.irmaos.map(i => i.bairro).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
       document.getElementById('busca').addEventListener('input', e => { BUSCA = e.target.value; desenharLista(); });
-      document.getElementById('qc').addEventListener('input', e => { QC.q = e.target.value; qcDesenhar(); });
       document.getElementById('fLoc').addEventListener('change', e => { LOC = e.target.value; desenharLista(); });
       document.getElementById('novo').addEventListener('submit', e => { e.preventDefault(); acrescentar(); });
-      desenharLista(); qcDesenhar(); qcInstDesenhar(); qcFeed();
+      desenharLista();
     } else if (MUS_MODO === 'form') {
-      el.innerHTML = `<div class="cont" id="contMus"></div>${trocaModo()}<div id="lf"></div><div class="dica" id="tots"></div>`;
+      el.innerHTML = `<div class="cont" id="contMus"></div><div id="lf"></div><div class="dica" id="tots"></div>`;
       desenharForm(); desenharTotais();
     } else {
       el.innerHTML = `<div class="cont" id="contMus"></div>${trocaModo()}
@@ -350,7 +343,7 @@
   document.addEventListener('change', e => { if (e.target.id === 'ctOutro' && e.target.value && CT) { const k = e.target.value; if (!EXTRA.includes(k)) EXTRA.push(k); mudarInst(CT, k, 1); desenharLocais(); } });
 
   /* ---------- Músicos: formulário rápido (escolhe a localidade, toca no instrumento e já lança) ---------- */
-  let MUS_MODO = 'form'; try { if (localStorage.getItem('pm_link_mus') === 'contador') MUS_MODO = 'contador'; } catch (e) {}
+  const MUS_MODO = 'form';   // o contador do link foi tirado: fica só o Lançar
   const LF = { loc: '', qtd: 1, outra: false, feed: [] };
   try { LF.loc = localStorage.getItem('pm_link_lfloc_' + CODIGO) || ''; } catch (e) {}
   const FORM_INST = INSTRUMENTOS;
@@ -465,7 +458,6 @@
   function flash(b, txt, depois) { if (!b) return; const o = depois || b.innerHTML; b.classList.add('ok'); b.innerHTML = txt; setTimeout(() => { b.classList.remove('ok'); b.innerHTML = o; }, 800); }
   document.addEventListener('click', e => {
     if (!S) return;
-    const mm = e.target.closest('[data-musmodo]'); if (mm) { MUS_MODO = mm.dataset.musmodo; try { localStorage.setItem('pm_link_mus', MUS_MODO); } catch (x) {} desenhar(); return; }
     const q = e.target.closest('[data-lfq]'); if (q) { LF.qtd = Math.max(1, Math.min(50, LF.qtd + (+q.dataset.lfq))); document.querySelectorAll('#lfQ').forEach(b => { b.textContent = LF.qtd; }); lfBarra(); return; }
     const m = e.target.closest('[data-lfm]'); if (m) { e.stopPropagation(); const k = m.dataset.lfm; if (LF.sel[k] > 1) LF.sel[k]--; else delete LF.sel[k]; atualizarBotao(k); return; }
     const b = e.target.closest('[data-lf]'); if (b) { const k = b.dataset.lf; LF.sel[k] = Math.min(99, (LF.sel[k] || 0) + 1); atualizarBotao(k); return; }
@@ -589,7 +581,6 @@
         if (row && i) { const t = document.createElement('div'); t.innerHTML = linha(i); const n = t.firstElementChild; if (!op.meu) n.classList.add('novo-r'); row.replaceWith(n); }
       });
       contMin();
-      if (ops.some(op => op.t === 'm' || op.t === 'x' || op.t === 'i' || op.t === 'mc')) { qcDesenhar(); qcInstDesenhar(); qcFeed(); }
     } else if (S.modo === 'org') { desenharOrgResumo(); return; }
     else {
       if (ops.some(op => op.t === 'l' || op.t === 'l-')) { if (MUS_MODO === 'form') lfResumo(); else desenharLocais(); }
