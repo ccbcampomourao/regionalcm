@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script>
+(function () {
+  /* Se o login guardado neste aparelho ainda vale, mostra a página na hora e confere no servidor em paralelo
+     (antes a tela ficava em branco esperando o servidor, e sem internet mandava para o login). */
+  var __ok = (function () { try { var p = JSON.parse(atob((localStorage.getItem('session_token') || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))); if (p && p.exp > Date.now() + 60000 && (p.role === 'admin' || (p.lists || []).indexOf('calendario') >= 0)) { window.__SESSAO_PREVIA = { ok: true, role: p.role === 'admin' ? 'admin' : 'padrao', lists: p.lists || [] }; return true; } } catch (e) {} return false; })();
+  document.documentElement.style.visibility = __ok ? 'visible' : 'hidden';
+  var token = localStorage.getItem('session_token');
+  if (!token) { window.location.replace('/login.html'); return; }
+  fetch('/api/verify-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: token, list: 'calendario' })
+  }).then(function (r) { if (__ok && !r.ok && r.status !== 401 && r.status !== 403) throw new Error('servidor'); return r.json(); }).then(function (data) {
+    if (data && data.ok) {
+      document.documentElement.style.visibility = 'visible';
+      var lists = Array.isArray(data.lists) ? data.lists : [];
+      function montarBarraTopo() {
+        var bar = document.createElement('div');
+        bar.style.cssText = 'position:fixed; top:12px; right:12px; z-index:99999; display:flex; gap:8px;';
+
+        if (data.role === 'admin' || lists.length > 1) {
+          var backBtn = document.createElement('a');
+          backBtn.href = data.role === 'admin' ? '/admin-listas.html' : '/minhas-listas.html';
+          backBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg>Voltar'; backBtn.className = 'topnav-btn';
+          backBtn.style.cssText = 'background:#fff; color:#1b2a41; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; border:1.5px solid #e4dcc9; box-shadow:0 4px 10px -4px rgba(27,42,65,.3);';
+          bar.appendChild(backBtn);
+        }
+
+        var sairBtn = document.createElement('a');
+        sairBtn.href = '#';
+        sairBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg>Sair'; sairBtn.className = 'topnav-btn';
+        sairBtn.style.cssText = 'background:linear-gradient(180deg,#2c3f5c,#1b2a41); color:#fdfbf6; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; box-shadow:0 6px 16px -6px rgba(27,42,65,.5);';
+        sairBtn.onclick = function (e) {
+          e.preventDefault();
+          localStorage.removeItem('session_token');
+          window.location.href = '/login.html';
+        };
+        bar.appendChild(sairBtn);
+
+        document.body.appendChild(bar);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', montarBarraTopo);
+      } else {
+        montarBarraTopo();
+      }
+    } else {
+      localStorage.removeItem('session_token');
+      window.location.replace('/login.html');
+    }
+  }).catch(function () { if (!__ok) window.location.replace('/login.html'); });
+})();
+</script>
+<meta charset="UTF-8">
+<title>Calendário dos Ensaios Locais</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --primary: #1b2a41; --primary-2: #2c3f5c; --brass: #a97d3d; --brass-lt: #c99a55; --accent: #b04b3c; --bg: #f5f1e8; --line: #e4dcc9; }
+  * { box-sizing: border-box; font-family: 'Inter', Arial, sans-serif; }
+  body { margin: 0; background: var(--bg); color: #24304a; }
+  header { background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fdfbf6; padding: 16px 22px; box-shadow: 0 2px 12px rgba(27,42,65,.15); }
+  header h1 { margin: 0; font-size: 19px; font-family: 'Fraunces', Georgia, serif; font-weight: 600; letter-spacing: .01em; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: 0.85; }
+  .wrap { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; flex: 1; min-width: 340px; box-shadow: 0 1px 2px rgba(27,42,65,.04), 0 10px 30px -14px rgba(27,42,65,.18); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+
+  button { cursor: pointer; font-weight: 600; border: 1.5px solid var(--line); background: #fff; color: var(--primary); padding: 8px 13px; border-radius: 9px; font-size: 13px; transition: 0.15s;}
+  button:hover { border-color: var(--brass-lt); }
+  button.danger { color: var(--accent); border-color: var(--accent); }
+  button.primary { background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fdfbf6; border-color: var(--primary); box-shadow: 0 6px 14px -8px rgba(27,42,65,.5); }
+
+  input[type=text], input[type=number], select, textarea {
+    border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 13px; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus{ outline:none; border-color:var(--brass); box-shadow:0 0 0 3px rgba(169,125,61,.15); }
+  label { font-size: 12px; font-weight: 700; color: var(--primary-2); display: block; margin-bottom: 2px; }
+
+  .row-grid { display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; }
+
+  .entry { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; position: relative; background: #fafaf5; }
+  .remove-btn { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 11px; font-weight: bold; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; cursor: pointer;}
+  .regional{ border:1px solid var(--line); border-left:4px solid var(--brass); border-radius:12px; margin-bottom:14px; background:#fff; overflow:hidden; }
+  .regional-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; background:linear-gradient(180deg,#fbf6e8,#f4ead2); }
+  .regional-head b{ font-size:13.5px; color:var(--primary); letter-spacing:.02em; }
+  .regional-head .qt{ font-size:11.5px; font-weight:700; color:var(--brass); background:#fff; border:1px solid #ead9b4; padding:1px 9px; border-radius:20px; }
+  .regional-body{ padding:12px; }
+  .regional-local{ display:flex; align-items:center; gap:8px; font-size:13px; color:#3c4659; margin-bottom:10px; }
+  .regional-local strong{ color:var(--primary); }
+  .regional-local svg.ic{ color:var(--brass); }
+  .regional-item{ display:grid; grid-template-columns: 1.3fr 0.9fr 1fr auto; gap:6px; align-items:center; margin-bottom:6px; }
+  .regional-item input{ border:1.5px solid var(--line); border-radius:8px; padding:7px 9px; font-size:13px; width:100%; background:#fff; color:#24304a; font-family:inherit; }
+  .regional-item .dia-sem{ font-size:12px; color:#6d6652; font-weight:600; }
+  .regional-item .dia-sem.fora{ color:var(--accent); }
+  .regional-vazio{ font-size:12.5px; color:#8a8371; font-style:italic; margin-bottom:8px; }
+  @media (max-width:600px){ .regional-item{ grid-template-columns:1fr 1fr auto; } .regional-item .dia-sem{ grid-column:1/-1; order:9; } }
+  .regra-preview { font-size: 11.5px; color: var(--brass); font-weight: 700; margin-top: 6px; }
+
+  .section { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; background: #fff; overflow:hidden; transition: 0.2s; }
+  .section.over { border: 2px dashed var(--brass); opacity: 0.7; }
+  .drag-handle { cursor: grab; font-size: 18px; color: #9a9284; padding-right: 8px; user-select: none; }
+  .drag-handle:active { cursor: grabbing; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f6f2e7; flex-wrap: wrap; gap: 8px;}
+  .section-body { padding: 12px; display: none; }
+  .section.open .section-body { display: block; }
+  .toggle-chevron { cursor: pointer; font-size: 13px; color: var(--primary-2); user-select: none; padding: 2px 6px; border-radius: 6px; transition: transform 0.15s; }
+  .toggle-chevron:hover { background: rgba(169,125,61,.15); }
+  .section.open .toggle-chevron { transform: rotate(90deg); }
+  .localidade-item { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .localidade-item input { flex: 1; }
+
+  /* ======== PREVIEW PÁGINA ÚNICA (paisagem) ======== */
+  #previewHost { flex: 1.5; position: sticky; top: 16px; height: calc(100vh - 32px); display: flex; flex-direction: column; min-width: 480px;}
+  #previewScaleWrapper { flex: 1; overflow-y: auto; background: #525659; border: 1px solid var(--line); border-radius: 8px; padding: 10px 0; }
+  #iframeSizer { display: flex; justify-content: center; overflow: hidden; width:100%; }
+  #previewFrame { width: 210mm; min-height: 297mm; border: none; background: #fff; transform-origin: top center; box-shadow: 0 4px 12px rgba(0,0,0,0.25); flex-shrink: 0; }
+
+  @media (max-width:980px){ .wrap{flex-direction:column;} #previewHost{position:static; height:auto; min-width:100%;} }
+
+  /* ---------- acabamento da tela de edição (não vale na impressão) ---------- */
+  @media screen{
+    .wrap{gap:18px; padding:18px}
+    #formPanel{flex:1.1}
+    #previewHost{flex:1.2; min-width:440px}
+    #regionalContainer .regional{margin-bottom:16px}
+    .section-head{cursor:pointer; padding:10px 12px; flex-wrap:nowrap}
+    .section-head b{font-size:14px; color:var(--primary); letter-spacing:.02em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+    .sec-n{flex:none; min-width:22px; height:22px; border-radius:7px; background:var(--primary); color:#fdfbf6; font-size:12px; font-weight:800; display:inline-flex; align-items:center; justify-content:center}
+    .sec-cnt{flex:none; font-size:11.5px; font-weight:700; color:#7a6a45; background:#fff; border:1px solid #e6dcc3; border-radius:999px; padding:1px 9px; white-space:nowrap}
+    #formPanel .sec-rm{display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; padding:0; border-color:transparent; background:transparent; color:#b3a98f; box-shadow:none}
+    #formPanel .sec-rm:hover{color:var(--accent); background:#fbeae4; border-color:#e3b3a9}
+    .sec-rm svg.ic{width:16px; height:16px}
+    .loc-cab, .localidade-item{display:grid; grid-template-columns:minmax(0,1fr) 90px 150px 34px; gap:6px; align-items:center}
+    .loc-cab{font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#9a8f76; padding:0 2px 4px}
+    .localidade-item input, .localidade-item select{flex:none !important; min-width:0}
+    #formPanel .localidade-item button{display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; padding:0; border-color:transparent; background:transparent; color:#b3a98f}
+    #formPanel .localidade-item button:hover{color:var(--accent); background:#fbeae4; border-color:#e3b3a9}
+    #formPanel .add-loc{display:flex; align-items:center; justify-content:center; gap:6px; width:100%; margin-top:6px; padding:9px; border-style:dashed; border-color:#d9cba6; background:#fdfbf6; color:#6d5a2c}
+    #formPanel .add-loc:hover{background:#f7f0df; border-style:solid}
+    .add-loc svg.ic{width:15px; height:15px}
+  }
+  @media screen and (max-width:980px){
+    .wrap{padding:10px; gap:10px}
+    #formPanel{min-width:0}
+    #previewHost{min-width:0 !important; width:100%; height:auto}
+    #formPanel input[type=text], #formPanel input[type=number], #formPanel input[type=date], #formPanel select{font-size:16px; padding:10px 11px; min-height:44px}
+    #formPanel label{font-size:13.5px; margin-bottom:4px}
+    .row-grid{grid-template-columns:1fr 1fr !important}
+    .sec-cnt{display:none}
+    #formPanel .sec-rm{width:40px; height:40px}
+    .loc-cab{display:none}
+    .localidade-item{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 40px; padding:10px 0; margin:0; border-top:1px solid #efe8d6}
+    .localidade-item:first-child, .loc-cab + .localidade-item{border-top:none; padding-top:0}
+    .localidade-item > input:first-child{grid-column:1 / -1}
+    #formPanel .localidade-item button{width:40px; height:40px}
+    #formPanel .add-loc{min-height:44px; font-size:14.5px}
+    .regional-item input{font-size:16px; min-height:44px}
+  }
+  @media screen and (max-width:480px){ .wrap{padding:6px} }
+  /* ---------- seções por dia da semana ---------- */
+  @media screen{
+    .sem-tabs{display:flex; gap:4px; margin:0 0 12px; background:#ece6d6; padding:4px; border-radius:12px}
+    .sem-tabs[hidden]{display:none}
+    #formPanel .sem-tabs button{flex:1 1 0; min-width:0; display:inline-flex; align-items:center; justify-content:center; gap:5px; border:none; background:transparent; box-shadow:none; transform:none; padding:8px 2px; min-height:0; font-size:13px; font-weight:600; color:#6d6652; border-radius:9px}
+    #formPanel .sem-tabs button em{font-style:normal; font-size:11px; opacity:.7}
+    #formPanel .sem-tabs button.on{background:#fff; color:var(--primary); box-shadow:0 1px 3px rgba(27,42,65,.18)}
+    #formPanel .sem-tabs button.z{opacity:.4; cursor:default}
+  }
+  @media screen and (max-width:600px){
+    .sem-tabs{overflow-x:auto; scrollbar-width:none}
+    .sem-tabs::-webkit-scrollbar{display:none}
+    #formPanel .sem-tabs button{flex:0 0 auto; padding:10px 12px; font-size:14px}
+  }
+</style>
+<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/editor.css">
+<link rel="stylesheet" href="/assets/editor-topo.css">
+<script src="/assets/ui.js"></script>
+<script src="/assets/editor-topo.js"></script>
+</head>
+<body class="ed2">
+<header>
+  <h1 data-trilha="Listas  ›  Calendários">Calendário dos Ensaios Locais</h1>
+  <p>Cadastre a localidade e a regra semanal (ex: 3ª terça-feira). As datas de cada mês são calculadas automaticamente.</p>
+</header>
+
+<div class="wrap">
+  <div class="panel" id="formPanel">
+    <div class="topo-ed">
+      <div class="abas" role="tablist">
+        <button type="button" role="tab" data-aba="tab" class="on" onclick="aba('tab')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-music"></use></svg>Ensaios</button>
+        <button type="button" role="tab" data-aba="conf" onclick="aba('conf')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Configurações</button>
+      </div>
+      <div class="acoes-ed">
+        <span class="salvo" id="salvo" title="As alterações ficam salvas neste aparelho. Para guardar na nuvem use Arquivo › Salvar na nuvem."><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-check-circle"></use></svg><span>Salvo</span></span>
+        <div class="menu" id="menuArq">
+          <button type="button" onclick="togMenu(event,'menuArq')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Arquivo<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-down"></use></svg></button>
+          <div class="menu-box">
+            <button type="button" id="btnListaSalvar" onclick="salvarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-up"></use></svg>Salvar na nuvem</button>
+            <button type="button" id="btnListaCarregar" onclick="carregarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-down"></use></svg>Carregar da nuvem</button>
+            <hr>
+            <button type="button" onclick="exportJSON()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Baixar backup (.json)</button>
+            <button type="button" onclick="document.getElementById('importInput').click()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-upload"></use></svg>Abrir backup</button>
+            <hr>
+            <button type="button" class="danger" onclick="limparTudo()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg>Limpar o calendário inteiro</button>
+          </div>
+        </div>
+        <button type="button" class="primary" onclick="gerarPDF()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Imprimir / PDF</button>
+        <input type="file" id="importInput" accept=".json" style="display:none" onchange="importJSON(event)">
+      </div>
+    </div>
+
+    <section class="aba" data-aba-de="tab">
+      <div id="regionalContainer"></div>
+
+      <div class="resumo-lista">
+        <button type="button" class="res-per" onclick="aba('conf')" title="Mudar o ano e o cabeçalho (em Configurações)"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-calendar"></use></svg><b id="resPer">Ensaios locais</b></button>
+        <span class="res-pag" id="resTab"></span>
+        <span class="res-lin" id="resLin"></span>
+        <span class="res-acoes">
+          <button type="button" class="primary" onclick="addSecao()" title="Uma seção para cada regra, por exemplo: 3ª terça-feira"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Nova seção</button>
+        </span>
+      </div>
+      <div class="sem-tabs" id="semTabs" role="tablist" aria-label="Dia da semana" hidden></div>
+      <div id="secoesContainer"></div>
+      <div class="vazio-ed"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-music"></use></svg><b>Nenhuma seção ainda</b><span>Cada seção é uma regra do mês, como <strong>3ª terça-feira</strong>.<br>Toque em <strong>Nova seção</strong> e depois acrescente as localidades.</span></div>
+    </section>
+
+    <section class="aba" data-aba-de="conf" hidden>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Cabeçalho</h4>
+        <div class="cfg-grid" style="grid-template-columns:2fr 1.3fr .7fr">
+          <div><label for="meta_titulo">Título</label><input type="text" id="meta_titulo" oninput="updateMeta('titulo', this.value)"></div>
+          <div><label for="meta_subtitulo">Região / subtítulo</label><input type="text" id="meta_subtitulo" placeholder="CAMPO MOURÃO - PR" oninput="updateMeta('subtitulo', this.value)"></div>
+          <div><label for="meta_ano">Ano</label><input type="number" id="meta_ano" placeholder="2026" oninput="updateMeta('ano', this.value)"></div>
+        </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-clock"></use></svg>Meses e horário</h4>
+        <div class="cfg-grid" style="grid-template-columns:1fr 1fr">
+          <div><label for="meta_mesInicial">Mês inicial</label>
+            <select id="meta_mesInicial" onchange="updateMeta('mesInicial', this.value)"></select>
+            <div class="muted">Para atualizações no meio do ano: o calendário começa neste mês.</div>
+          </div>
+          <div><label for="meta_horarioPadrao">Horário padrão</label><input type="text" id="meta_horarioPadrao" placeholder="19:30" oninput="updateMeta('horarioPadrao', this.value)">
+            <div class="muted">Vale para as localidades sem horário próprio.</div>
+          </div>
+        </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"></use></svg>Rodapé</h4>
+        <div><label for="meta_atualizado">Atualizado em</label><input type="text" id="meta_atualizado" placeholder="julho/2026" oninput="updateMeta('atualizado', this.value)"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="panel" id="previewHost">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="margin:0;color:var(--primary)">Pré-visualização (Folha A4)</h3>
+    </div>
+    <div id="previewScaleWrapper">
+      <div id="iframeSizer">
+        <iframe id="previewFrame"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DIAS_SEMANA = [
+  { valor: 0, nome: 'Domingo', genero: 'º' },
+  { valor: 1, nome: 'Segunda-feira', genero: 'ª' },
+  { valor: 2, nome: 'Terça-feira', genero: 'ª' },
+  { valor: 3, nome: 'Quarta-feira', genero: 'ª' },
+  { valor: 4, nome: 'Quinta-feira', genero: 'ª' },
+  { valor: 5, nome: 'Sexta-feira', genero: 'ª' },
+  { valor: 6, nome: 'Sábado', genero: 'º' }
+];
+const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const MESES_EXTENSO = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+
+let STATE = {
+  meta: {
+    titulo: "CALENDÁRIO DOS ENSAIOS LOCAIS",
+    subtitulo: "",
+    ano: "",
+    mesInicial: 1,
+    horarioPadrao: "19:30",
+    atualizado: ""
+  },
+  secoes: []
+};
+
+/* ================= ENSAIO REGIONAL =================
+   Datas avulsas escolhidas à mão. A localidade é sempre a mesma. */
+const REGIONAL_LOCAL = 'Campo Mourão - Central';
+
+function regionalLista() {
+  if (!Array.isArray(STATE.regional)) STATE.regional = [];
+  return STATE.regional;
+}
+
+function addRegional() {
+  regionalLista().push({ data: '', horario: '' });
+  renderRegional(); updatePreview(); saveData();
+  const datas = document.querySelectorAll('#regionalContainer input[type=date]');
+  if (datas.length) datas[datas.length - 1].focus();
+}
+
+function ordenarRegional() {
+  regionalLista().sort((a, b) => (a.data || '9999').localeCompare(b.data || '9999'));
+}
+
+function renderRegional() {
+  const host = document.getElementById('regionalContainer');
+  if (!host) return;
+  const lista = regionalLista();
+  const ano = parseInt(STATE.meta.ano, 10) || new Date().getFullYear();
+  const mesIni = Number(STATE.meta.mesInicial) || 1;
+
+  host.innerHTML = `<div class="regional">
+    <div class="regional-head"><b>ENSAIO REGIONAL</b><span class="qt">${lista.length} ${lista.length === 1 ? 'data' : 'datas'}</span></div>
+    <div class="regional-body">
+      <div class="regional-local"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-lock"></use></svg><span>Localidade: <strong>${REGIONAL_LOCAL}</strong></span></div>
+      <div id="regionalLista"></div>
+      <button type="button" onclick="addRegional()">+ Adicionar data do Ensaio Regional</button>
+    </div></div>`;
+
+  const box = host.querySelector('#regionalLista');
+  if (!lista.length) box.innerHTML = '<div class="regional-vazio">Nenhuma data ainda. Adicione as datas do ano.</div>';
+
+  lista.forEach((r, i) => {
+    const item = document.createElement('div');
+    item.className = 'regional-item';
+
+    const iData = document.createElement('input'); iData.type = 'date'; iData.value = r.data || ''; iData.title = 'Data';
+    const iHora = document.createElement('input'); iHora.type = 'time'; iHora.value = r.horario || ''; iHora.title = 'Horário';
+    const info = document.createElement('span'); info.className = 'dia-sem';
+
+    const atualizarInfo = () => {
+      if (!r.data) { info.textContent = 'escolha a data'; info.classList.remove('fora'); return; }
+      const [a, m, d] = r.data.split('-').map(Number);
+      const dt = new Date(a, m - 1, d);
+      const fora = a !== ano || m < mesIni;
+      info.textContent = fora ? 'fora do período do calendário' : DIAS_SEMANA[dt.getDay()].nome;
+      info.classList.toggle('fora', fora);
+    };
+    atualizarInfo();
+
+    iData.onchange = () => { r.data = iData.value; ordenarRegional(); renderRegional(); updatePreview(); saveData(); };
+    iHora.oninput = () => { r.horario = iHora.value; updatePreview(); saveData(); };
+
+    const rm = document.createElement('button'); rm.className = 'danger'; rm.title = 'Remover data';
+    rm.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>';
+    rm.onclick = () => { lista.splice(i, 1); renderRegional(); updatePreview(); saveData(); };
+
+    item.appendChild(iData); item.appendChild(iHora); item.appendChild(info); item.appendChild(rm);
+    box.appendChild(item);
+  });
+}
+
+/* Linha do Ensaio Regional na tabela: um valor por mês ('X' quando não há ensaio). */
+function horaCurta(h) {
+  const [hh, mm] = String(h || '').split(':');
+  if (!hh) return '';
+  return mm && mm !== '00' ? `${Number(hh)}:${mm}h` : `${Number(hh)}h`;
+}
+function linhaRegional(ano, seqMeses) {
+  const datas = regionalLista().filter(r => r.data).map(r => {
+    const [a, m, d] = r.data.split('-').map(Number);
+    return { a, m, d, h: r.horario || '' };
+  }).filter(x => x.a === ano);
+  // Horário mais usado vai ao lado do nome; só as datas com horário diferente mostram o próprio.
+  const contagem = {};
+  datas.forEach(x => { if (x.h) contagem[x.h] = (contagem[x.h] || 0) + 1; });
+  const unico = Object.keys(contagem).sort((p, q) => contagem[q] - contagem[p] || p.localeCompare(q))[0] || '';
+  const valores = seqMeses.map(({ mes }) => {
+    const doMes = datas.filter(x => x.m === mes).sort((p, q) => p.d - q.d);
+    if (!doMes.length) return 'X';
+    return doMes.map(x => (x.h && x.h !== unico) ? `${x.d} (${horaCurta(x.h)})` : String(x.d)).join(' e ');
+  });
+  const temAlguma = valores.some(v => v !== 'X');
+  return { valores, temAlguma, horarioUnico: unico };
+}
+
+function updateMeta(key, val) {
+  STATE.meta[key] = val;
+  if (key === 'ano' || key === 'mesInicial') renderRegional();
+  updatePreview();
+  saveData();
+}
+
+function addSecao() {
+  STATE.secoes.push({ ordinal: 1, diaSemana: DIA_FILTRO === 'todos' ? 1 : DIA_FILTRO, isOpen: true, localidades: [] });
+  renderSecoes(); updatePreview(); saveData();
+}
+
+function ordinalTexto(ordinal, diaSemanaValor) {
+  const dia = DIAS_SEMANA.find(d => d.valor === Number(diaSemanaValor)) || DIAS_SEMANA[1];
+  if (ordinal === 'ultima') return dia.genero === 'o' ? 'Último' : 'Última';
+  return `${ordinal}${dia.genero}`;
+}
+
+function rotuloSecao(secao) {
+  const dia = DIAS_SEMANA.find(d => d.valor === Number(secao.diaSemana)) || DIAS_SEMANA[1];
+  return `${ordinalTexto(secao.ordinal, secao.diaSemana)} ${dia.nome}`;
+}
+
+let dragSrcEl = null;
+
+// filtro por dia da semana (só na tela; não muda o calendário impresso)
+let DIA_FILTRO = (()=>{ try { const v = localStorage.getItem('ccb_ensaios_dia'); return v === null || v === 'todos' ? 'todos' : Number(v); } catch(e){ return 'todos'; } })();
+function filtrarDia(v){ DIA_FILTRO = v; try { localStorage.setItem('ccb_ensaios_dia', String(v)); } catch(e){} renderSecoes(); }
+function renderSemTabs(){
+  const host = document.getElementById('semTabs'); if (!host) return;
+  host.hidden = !STATE.secoes.length;
+  const ordem = [1,2,3,4,5,6,0], curto = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const n = d => STATE.secoes.filter(x => Number(x.diaSemana) === d).length;
+  if (DIA_FILTRO !== 'todos' && !n(DIA_FILTRO)) DIA_FILTRO = 'todos';
+  host.innerHTML = `<button type="button" class="${DIA_FILTRO==='todos'?'on':''}" onclick="filtrarDia('todos')">Todas<em>${STATE.secoes.length}</em></button>` +
+    ordem.map(d => `<button type="button" class="${DIA_FILTRO===d?'on':''}${n(d)?'':' z'}" ${n(d)?'':'disabled'} title="${DIAS_SEMANA[d].nome}" onclick="filtrarDia(${d})">${curto[d]}<em>${n(d)}</em></button>`).join('');
+}
+
+function renderSecoes() {
+  const container = document.getElementById('secoesContainer');
+  container.innerHTML = '';
+  renderSemTabs();
+
+  STATE.secoes.forEach((secao, sIdx) => {
+    if (typeof secao.isOpen === 'undefined') secao.isOpen = true;
+    if (!secao.localidades) secao.localidades = [];
+
+    const secDiv = document.createElement('div');
+    secDiv.className = secao.isOpen ? 'section open' : 'section';
+    if (DIA_FILTRO !== 'todos' && Number(secao.diaSemana) !== DIA_FILTRO) secDiv.style.display = 'none';
+    secDiv.draggable = true;
+    secDiv.dataset.index = sIdx;
+
+    secDiv.addEventListener('dragstart', function (e) {
+      dragSrcEl = this;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/html', this.innerHTML);
+      this.style.opacity = '0.4';
+    });
+    secDiv.addEventListener('dragover', function (e) {
+      if (e.preventDefault) e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      return false;
+    });
+    secDiv.addEventListener('dragenter', function () { this.classList.add('over'); });
+    secDiv.addEventListener('dragleave', function () { this.classList.remove('over'); });
+    secDiv.addEventListener('drop', function (e) {
+      if (e.stopPropagation) e.stopPropagation();
+      if (dragSrcEl !== this) {
+        const fromIdx = parseInt(dragSrcEl.dataset.index);
+        const toIdx = parseInt(this.dataset.index);
+        const moved = STATE.secoes.splice(fromIdx, 1)[0];
+        STATE.secoes.splice(toIdx, 0, moved);
+        renderSecoes(); updatePreview(); saveData();
+      }
+      return false;
+    });
+    secDiv.addEventListener('dragend', function () {
+      this.style.opacity = '1';
+      document.querySelectorAll('.section').forEach(el => el.classList.remove('over'));
+    });
+
+    // Cabeçalho da seção
+    const head = document.createElement('div');
+    head.className = 'section-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex; gap:8px; align-items:center; flex:1; min-width:0;';
+    titleWrap.innerHTML = `<span class="drag-handle" title="Arraste para reordenar"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grip"></use></svg></span><span class="sec-n">${sIdx + 1}</span><b id="rotulo-secao-${sIdx}">${rotuloSecao(secao).toUpperCase()}</b><span class="sec-cnt">${secao.localidades.length} ${secao.localidades.length === 1 ? "localidade" : "localidades"}</span>`;
+
+    const controls = document.createElement('div');
+    controls.style.cssText = 'display:flex; gap:4px; align-items:center;';
+
+    const toggleBtn = document.createElement('span');
+    toggleBtn.className = 'toggle-chevron';
+    toggleBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg>';
+    toggleBtn.title = 'Mostrar/ocultar';
+    head.onclick = (e) => { if (e.target.closest('button') || e.target.closest('.drag-handle')) return; secao.isOpen = !secao.isOpen; renderSecoes(); saveData(); };
+    controls.appendChild(toggleBtn);
+
+    const rmBtn = document.createElement('button'); rmBtn.type = 'button'; rmBtn.className = 'sec-rm'; rmBtn.title = 'Excluir esta seção'; rmBtn.setAttribute('aria-label', 'Excluir seção');
+    rmBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg>';
+    rmBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const ok = await UI.confirm('Excluir a seção "' + rotuloSecao(secao) + '"?', 'A seção e as localidades dela saem do calendário.', {danger:true, ok:'Excluir seção', okIcon:'trash'});
+      if (ok) { STATE.secoes.splice(sIdx, 1); renderSecoes(); updatePreview(); saveData(); }
+    };
+    controls.appendChild(rmBtn);
+
+    head.appendChild(titleWrap);
+    head.appendChild(controls);
+    secDiv.appendChild(head);
+
+    // Corpo da seção
+    const body = document.createElement('div');
+    body.className = 'section-body';
+
+    const grid = document.createElement('div');
+    grid.className = 'row-grid'; grid.style.gridTemplateColumns = '1fr 1.4fr'; grid.style.marginBottom = '10px';
+
+    const atualizarRotulo = () => {
+      const el = document.getElementById(`rotulo-secao-${sIdx}`);
+      if (el) el.textContent = rotuloSecao(secao).toUpperCase();
+    };
+
+    const fOrdinal = document.createElement('div');
+    fOrdinal.innerHTML = '<label>Qual (ordem no mês)</label>';
+    const sOrdinal = document.createElement('select');
+    [1,2,3,4,5,'ultima'].forEach(n => {
+      const opt = document.createElement('option'); opt.value = n; opt.textContent = ordinalTexto(n, secao.diaSemana);
+      if (String(secao.ordinal) === String(n)) opt.selected = true;
+      sOrdinal.appendChild(opt);
+    });
+    sOrdinal.onchange = (e) => { secao.ordinal = e.target.value === 'ultima' ? 'ultima' : Number(e.target.value); atualizarRotulo(); updatePreview(); saveData(); };
+    fOrdinal.appendChild(sOrdinal); grid.appendChild(fOrdinal);
+
+    const fDia = document.createElement('div');
+    fDia.innerHTML = '<label>Dia da semana</label>';
+    const sDia = document.createElement('select');
+    DIAS_SEMANA.forEach(d => {
+      const opt = document.createElement('option'); opt.value = d.valor; opt.textContent = d.nome;
+      if (Number(secao.diaSemana) === d.valor) opt.selected = true;
+      sDia.appendChild(opt);
+    });
+    sDia.onchange = (e) => {
+      secao.diaSemana = Number(e.target.value);
+      Array.from(sOrdinal.options).forEach(opt => { opt.textContent = ordinalTexto(opt.value, secao.diaSemana); });
+      atualizarRotulo();
+      updatePreview(); saveData();
+      if (DIA_FILTRO !== 'todos') filtrarDia(secao.diaSemana); else renderSemTabs();
+    };
+    fDia.appendChild(sDia); grid.appendChild(fDia);
+
+    body.appendChild(grid);
+
+    const listaLocalidades = document.createElement('div');
+    if (secao.localidades.length) listaLocalidades.innerHTML = '<div class="loc-cab"><span>Localidade</span><span>Horário</span><span>Meses</span><span></span></div>';
+    secao.localidades.forEach((loc, lIdx) => {
+      const item = document.createElement('div');
+      item.className = 'localidade-item';
+
+      const iNome = document.createElement('input'); iNome.type = 'text'; iNome.placeholder = 'Ex: Campo Mourão - Central'; iNome.value = loc.nome || '';
+      iNome.oninput = (e) => { loc.nome = e.target.value; updatePreview(); saveData(); };
+
+      const iHorario = document.createElement('input'); iHorario.type = 'text'; iHorario.placeholder = STATE.meta.horarioPadrao || '19:30'; iHorario.style.flex = '0 0 90px'; iHorario.value = loc.horario || '';
+      iHorario.oninput = (e) => { loc.horario = e.target.value; updatePreview(); saveData(); };
+
+      const sPeriodicidade = document.createElement('select');
+      sPeriodicidade.style.flex = '0 0 118px';
+      [['todos','Todos os meses'], ['impares','Ímpares'], ['pares','Pares']].forEach(([val, label]) => {
+        const opt = document.createElement('option'); opt.value = val; opt.textContent = label;
+        if ((loc.periodicidade || 'todos') === val) opt.selected = true;
+        sPeriodicidade.appendChild(opt);
+      });
+      sPeriodicidade.onchange = (e) => { loc.periodicidade = e.target.value; updatePreview(); saveData(); };
+
+      const rm = document.createElement('button'); rm.className = 'danger'; rm.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>'; rm.title = 'Remover';
+      rm.onclick = () => { secao.localidades.splice(lIdx, 1); renderSecoes(); updatePreview(); saveData(); };
+
+      item.appendChild(iNome); item.appendChild(iHorario); item.appendChild(sPeriodicidade); item.appendChild(rm);
+      listaLocalidades.appendChild(item);
+    });
+    body.appendChild(listaLocalidades);
+
+    const addLocBtn = document.createElement('button'); addLocBtn.type = 'button'; addLocBtn.className = 'add-loc'; addLocBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Adicionar localidade';
+    addLocBtn.onclick = () => { secao.localidades.push({ nome: '', horario: '', periodicidade: 'todos' }); renderSecoes(); updatePreview(); saveData(); };
+    body.appendChild(addLocBtn);
+
+    secDiv.appendChild(body);
+    container.appendChild(secDiv);
+  });
+}
+
+/* Calcula o dia do mês (1-31) da Nª ocorrência de um dia da semana no mês/ano dados.
+   Retorna null se essa ocorrência não existir naquele mês (ex: 5ª sexta-feira). */
+function nthWeekdayOfMonth(ano, mes, diaSemana, n) {
+  const primeiro = new Date(ano, mes - 1, 1);
+  const primeiroDiaSemana = primeiro.getDay();
+  const diff = (Number(diaSemana) - primeiroDiaSemana + 7) % 7;
+  const dia = 1 + diff + (n - 1) * 7;
+  const diasNoMes = new Date(ano, mes, 0).getDate();
+  if (dia > diasNoMes) return null;
+  return dia;
+}
+
+/* Calcula o dia da ÚLTIMA ocorrência de um dia da semana no mês/ano dados
+   (ex: última quinta-feira do mês, exista ou não uma 5ª semana). */
+function lastWeekdayOfMonth(ano, mes, diaSemana) {
+  const ultimoDia = new Date(ano, mes, 0).getDate();
+  const ultimoDiaSemana = new Date(ano, mes - 1, ultimoDia).getDay();
+  const diff = (ultimoDiaSemana - Number(diaSemana) + 7) % 7;
+  return ultimoDia - diff;
+}
+
+function mesAplica(periodicidade, mes) {
+  if (periodicidade === 'pares') return mes % 2 === 0;
+  if (periodicidade === 'impares') return mes % 2 !== 0;
+  return true;
+}
+
+/* Gera a sequência de 12 meses a partir do mês inicial escolhido.
+   Quando passa de dezembro, "vira" para o ano seguinte (anoOffset = 1). */
+/* Gera a sequência de meses do mês inicial escolhido até dezembro do
+   mesmo ano (não avança para o ano seguinte). */
+function sequenciaMeses(mesInicial) {
+  const seq = [];
+  for (let mes = mesInicial; mes <= 12; mes++) {
+    seq.push({ mes, anoOffset: 0 });
+  }
+  return seq;
+}
+
+function calcularLinha(regra, ano, seqMeses) {
+  return seqMeses.map(({ mes, anoOffset }) => {
+    if (!mesAplica(regra.periodicidade, mes)) return 'X';
+    const dia = regra.ordinal === 'ultima'
+      ? lastWeekdayOfMonth(ano + anoOffset, mes, regra.diaSemana)
+      : nthWeekdayOfMonth(ano + anoOffset, mes, regra.diaSemana, regra.ordinal);
+    return (dia === null || typeof dia === 'undefined') ? 'X' : String(dia);
+  });
+}
+
+function escapeHTML(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* Recebe uma matriz [localidade][mes] = valor (string do dia ou 'X') e
+   devolve um "plano" de células: para cada posição, ou null (célula já
+   coberta por uma mesclagem anterior, não deve gerar <td>) ou um objeto
+   {val, colspan, rowspan} descrevendo o bloco retangular a desenhar ali.
+   Isso permite mesclar tanto na horizontal (meses seguidos com o mesmo
+   dia) quanto na vertical (localidades diferentes que caem no mesmo dia
+   naquele(s) mês(es)) - inclusive quando as localidades têm periodicidades
+   diferentes (ímpares/pares) e só coincidem em alguns meses específicos. */
+function planoCelulasMescladas(grid) {
+  const numLinhas = grid.length;
+  const numCols = numLinhas ? grid[0].length : 0;
+  const coberto = Array.from({ length: numLinhas }, () => new Array(numCols).fill(false));
+  const plano = Array.from({ length: numLinhas }, () => new Array(numCols).fill(null));
+
+  for (let r = 0; r < numLinhas; r++) {
+    for (let c = 0; c < numCols; c++) {
+      if (coberto[r][c]) continue;
+      const val = grid[r][c];
+
+      let colspan = 1;
+      while (c + colspan < numCols && !coberto[r][c + colspan] && grid[r][c + colspan] === val) colspan++;
+
+      let rowspan = 1;
+      linhaLoop:
+      while (r + rowspan < numLinhas) {
+        for (let cc = c; cc < c + colspan; cc++) {
+          if (coberto[r + rowspan][cc] || grid[r + rowspan][cc] !== val) break linhaLoop;
+        }
+        rowspan++;
+      }
+
+      for (let rr = r; rr < r + rowspan; rr++) {
+        for (let cc = c; cc < c + colspan; cc++) coberto[rr][cc] = true;
+      }
+      plano[r][c] = { val, colspan, rowspan };
+    }
+  }
+  return plano;
+}
+
+function celulasDaLinhaComPlano(plano, r, numCols) {
+  let html = '';
+  for (let c = 0; c < numCols; c++) {
+    const cell = plano[r][c];
+    if (!cell) continue; // coberto por mesclagem de uma célula anterior
+    const attrs = [];
+    if (cell.colspan > 1) attrs.push(`colspan="${cell.colspan}"`);
+    if (cell.rowspan > 1) attrs.push(`rowspan="${cell.rowspan}"`);
+    const txt = cell.val === 'X' ? '–' : cell.val;
+    html += `<td${attrs.length ? ' ' + attrs.join(' ') : ''} class="${cell.val === 'X' ? 'col-x' : 'col-dia'}">${txt}</td>`;
+  }
+  return html;
+}
+
+function buildDocumentHTML() {
+  const m = STATE.meta;
+  const ano = parseInt(m.ano, 10) || new Date().getFullYear();
+  const horarioPadrao = (m.horarioPadrao || '19:30').trim();
+  const mesInicial = Number(m.mesInicial) || 1;
+  const seqMeses = sequenciaMeses(mesInicial);
+  const colTotal = seqMeses.length + 1;
+
+  const cabecalhoMeses = seqMeses.map(({ mes, anoOffset }) => `<th>${MESES[mes - 1]}${anoOffset ? '/' + String(ano + anoOffset).slice(2) : ''}</th>`).join('');
+  const theadHtml = `<thead><tr><th class="th-nome">Localidade</th>${cabecalhoMeses}</tr></thead>`;
+
+  // Cada seção representa uma regra de "qual dia da semana" (ex: 3ª terça-
+  // feira). A periodicidade (todos/ímpares/pares) é escolhida por
+  // localidade, então cada linha pode ter um resultado de dias diferente.
+  // As células dos meses são mescladas célula a célula: sempre que o
+  // mesmo dia se repetir entre localidades vizinhas (mesmo que uma seja
+  // ímpar e outra par) e/ou entre meses seguidos, a mesclagem acontece -
+  // mesmo que o resto da linha não coincida.
+let tbodyHtml = '';
+
+// Ensaio Regional: grupo próprio no topo, só quando há data no ano do calendário
+const reg = linhaRegional(ano, seqMeses);
+if (reg.temAlguma) {
+  const nomeReg = escapeHTML(REGIONAL_LOCAL) + (reg.horarioUnico ? ` <span class="hr">(${escapeHTML(horaCurta(reg.horarioUnico))})</span>` : '');
+  const planoReg = planoCelulasMescladas([reg.valores]);
+  tbodyHtml += `<tbody class="grupo-tabela grupo-regional"><tr><td colspan="${colTotal}" class="regra-row regra-regional">ENSAIO REGIONAL</td></tr>` +
+    `<tr><td class="col-nome">${nomeReg}</td>${celulasDaLinhaComPlano(planoReg, 0, seqMeses.length)}</tr></tbody>`;
+}
+
+STATE.secoes.forEach((secao, idx) => {
+  if (!secao.localidades || secao.localidades.length === 0) return;
+
+  const rotuloRegra = rotuloSecao(secao).toUpperCase();
+
+  // Linha espaçadora entre grupos (não aparece no primeiro grupo)
+  const espacador = (idx > 0 || reg.temAlguma)
+    ? `<tr class="espaco-grupo"><td colspan="${colTotal}"></td></tr>`
+    : '';
+
+  let linhasGrupo = espacador + `<tr><td colspan="${colTotal}" class="regra-row">${escapeHTML(rotuloRegra)}</td></tr>`;
+
+  const grid = secao.localidades.map(loc =>
+    calcularLinha({ ordinal: secao.ordinal, diaSemana: secao.diaSemana, periodicidade: loc.periodicidade || 'todos' }, ano, seqMeses)
+  );
+  const plano = planoCelulasMescladas(grid);
+
+  secao.localidades.forEach((loc, r) => {
+    const horarioLoc = (loc.horario || '').trim();
+    const nomeExibido = horarioLoc && horarioLoc !== horarioPadrao
+      ? `${escapeHTML(loc.nome)} <span class="hr">(${escapeHTML(horarioLoc)}h)</span>`
+      : escapeHTML(loc.nome);
+    linhasGrupo += `<tr><td class="col-nome">${nomeExibido}</td>`;
+    linhasGrupo += celulasDaLinhaComPlano(plano, r, seqMeses.length);
+    linhasGrupo += `</tr>`;
+  });
+
+  tbodyHtml += `<tbody class="grupo-tabela">${linhasGrupo}</tbody>`;
+});
+
+const totalLocalidades = STATE.secoes.reduce((acc, s) => acc + (s.localidades ? s.localidades.length : 0), 0);
+let tabelasHtml;
+if (totalLocalidades === 0 && !reg.temAlguma) {
+  tabelasHtml = `<table class="cal-table">${theadHtml}<tbody><tr><td colspan="${colTotal}" style="padding:10px; color:#666;">(Nenhuma localidade adicionada)</td></tr></tbody></table>`;
+} else {
+  tabelasHtml = `<table class="cal-table">${theadHtml}${tbodyHtml}</table>`;
+}
+
+  // Observação fixa sobre o horário padrão, mostrada no topo. As exceções de horário
+  // já aparecem "explícitas" ao lado do nome da localidade (ex: "Roncador (20h)").
+  const obsHorario = `Os ensaios locais são realizados às <b>${escapeHTML(horarioPadrao)}h</b>, com exceção dos horários indicados ao lado de cada localidade.`;
+
+  const logoUrl = location.origin + '/assets/regionalcmlogo-sm.png';
+  const regiao = m.subtitulo ? escapeHTML(m.subtitulo) : '';
+
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escapeHTML(m.titulo)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+
+    @page { size: A4 portrait; margin: 0; }
+    html, body { margin: 0; padding: 0; box-sizing: border-box; }
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Roboto', Arial, sans-serif;
+      color: #1b2433; font-size: 9.5px;
+      width: 210mm;
+      margin: 0 auto;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+
+    .list-wrapper {
+      position: relative;
+      height: 285mm;
+      min-height: 285mm;
+      padding: 9mm 9mm 7mm;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ---------- Cabeçalho ---------- */
+    .doc-header { display: flex; align-items: center; gap: 4mm; padding-bottom: 3mm; border-bottom: 1.6pt solid #1b2a41; }
+    .doc-header .logo { height: 15mm; width: auto; flex: none; }
+    .doc-header .tx { flex: 1; min-width: 0; }
+    .doc-header .org { font-size: 7.6px; font-weight: 700; letter-spacing: .18em; color: #a97d3d; text-transform: uppercase; }
+    .doc-header .ttl { margin-top: 1mm; font-size: 15px; font-weight: 700; color: #1b2a41; letter-spacing: .01em; line-height: 1.15; }
+    .doc-header .reg { margin-top: .6mm; font-size: 9.5px; font-weight: 500; color: #4a5568; letter-spacing: .04em; }
+    .doc-header .ano { flex: none; text-align: center; background: #1b2a41; color: #fff; border-radius: 2mm; padding: 1.6mm 3.6mm 1.8mm; }
+    .doc-header .ano small { display: block; font-size: 6.5px; font-weight: 500; letter-spacing: .2em; color: #d8c08f; text-transform: uppercase; }
+    .doc-header .ano b { display: block; font-size: 17px; font-weight: 700; line-height: 1.05; letter-spacing: .02em; }
+    .faixa { height: .9mm; background: #a97d3d; margin: .6mm 0 0; }
+
+    .obs-topo { margin: 2.6mm 0 2.4mm; padding: 1.4mm 2.6mm; border-left: 2.4pt solid #a97d3d; background: #f7f3ea; font-size: 8.6px; color: #3a4252; }
+    .obs-topo b { color: #1b2a41; }
+
+    /* ---------- Tabela ---------- */
+    .tabelas-wrapper { flex: 1; min-height: 0; overflow: hidden; }
+    table.cal-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--fs, 9.5px); }
+    table.cal-table th, table.cal-table td { border: .6pt solid #c4cad4; padding: var(--pad, 1.3px) 3px; text-align: center; vertical-align: middle; overflow-wrap: break-word; }
+    table.cal-table thead th { background: #1b2a41; color: #fff; font-weight: 700; font-size: .884em; letter-spacing: .06em; text-transform: uppercase; padding: calc(var(--pad, 1.3px) + .9px) 2px; border-color: #1b2a41; }
+    table.cal-table th.th-nome { width: 54mm; text-align: left; padding-left: 2.4mm; }
+
+    table.cal-table td.col-nome { text-align: left; padding-left: 2.4mm; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #1b2433; }
+    table.cal-table td.col-nome .hr { font-weight: 400; color: #8a6430; font-size: .92em; }
+    table.cal-table td.col-dia { font-weight: 700; font-size: 1.053em; color: #1b2a41; }
+    table.cal-table td.col-x { color: #c3c8d0; font-weight: 400; }
+
+    table.cal-table td.regra-row { text-align: left; padding: calc(var(--pad, 1.3px) + .2px) 2.4mm; background: #e9edf3; color: #1b2a41; font-weight: 700; font-size: .905em; letter-spacing: .1em; border-left: 2.6pt solid #1b2a41; }
+    table.cal-table td.regra-regional { background: #f6ecd6; color: #6b4a14; border-left-color: #a97d3d; }
+    table.cal-table tbody.grupo-regional td.col-nome { font-weight: 700; }
+    table.cal-table tbody.grupo-regional td.col-dia { color: #6b4a14; }
+    table.cal-table tr.espaco-grupo td { border: none; padding: 0; height: var(--gap, 2.2mm); background: #fff; }
+
+    .grupo-tabela { break-inside: avoid; page-break-inside: avoid; }
+    /* conteúdo demais para uma folha: segue para a próxima página (nunca corta) */
+    html.duas-paginas .list-wrapper { height: auto; min-height: 285mm; overflow: visible; }
+    html.duas-paginas .tabelas-wrapper { flex: none; overflow: visible; }
+    html.duas-paginas table.cal-table thead { display: table-header-group; }
+
+    /* ---------- Rodapé ---------- */
+    .rodape { display: flex; justify-content: space-between; align-items: flex-end; gap: 4mm; margin-top: 2mm; padding-top: 1.6mm; border-top: .6pt solid #c4cad4; font-size: 7.8px; color: #5b6475; }
+    .rodape .leg span { margin-right: 4mm; }
+    .rodape .leg b { color: #1b2a41; }
+    .rodape .atu { font-style: italic; white-space: nowrap; }
+
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+  </style></head>
+  <body>
+    <div class="list-wrapper">
+      <div class="doc-header">
+        <img class="logo" src="${logoUrl}" alt="">
+        <div class="tx">
+          <div class="org">Congregação Cristã no Brasil</div>
+          <div class="ttl">${escapeHTML(m.titulo)}</div>
+          ${regiao ? `<div class="reg">${regiao}</div>` : ''}
+        </div>
+        <div class="ano"><small>Ano</small><b>${ano}</b></div>
+      </div>
+      <div class="faixa"></div>
+
+      <div class="obs-topo">${obsHorario}</div>
+
+      <div class="tabelas-wrapper">${tabelasHtml}</div>
+
+      <div class="rodape">
+        <div class="leg"><span><b>–</b> sem ensaio no mês</span><span>Horário entre parênteses: diferente do padrão</span></div>
+        <div class="atu">${m.atualizado ? 'Atualizado em ' + escapeHTML(m.atualizado) : ''}</div>
+      </div>
+    </div>
+    <script>
+    /* Ajuste automático: se a tabela não couber na folha, reduz primeiro o
+       espaço entre os grupos, depois o espaçamento das linhas e, só se ainda
+       precisar, o tamanho da letra. Com pouco conteúdo, nada muda. */
+    (function () {
+      var raiz = document.documentElement;
+      function ajustar() {
+        var w = document.querySelector('.tabelas-wrapper');
+        if (!w) return;
+        var gap = 2.2, pad = 1.3, fs = 9.5, n = 0;
+        function aplica() {
+          raiz.style.setProperty('--gap', gap + 'mm');
+          raiz.style.setProperty('--pad', pad + 'px');
+          raiz.style.setProperty('--fs', fs + 'px');
+        }
+        raiz.classList.remove('duas-paginas');
+        aplica();
+        while (w.scrollHeight > w.clientHeight + 1 && n++ < 120) {
+          if (gap > 0.8) gap = Math.max(0.8, gap - 0.35);
+          else if (pad > 0.3) pad = Math.max(0.3, pad - 0.2);
+          else if (fs > 6.8) fs = Math.max(6.8, fs - 0.2);
+          else break;
+          aplica();
+        }
+        /* nem no tamanho mínimo coube: em vez de cortar, continua na página seguinte */
+        if (w.scrollHeight > w.clientHeight + 1) {
+          gap = 1.5; pad = 1; fs = 8.6; aplica();
+          raiz.classList.add('duas-paginas');
+          /* margem de página para que a 2ª folha também tenha respiro em cima e embaixo */
+          if (!document.getElementById('pgMargem')) {
+            var st = document.createElement('style');
+            st.id = 'pgMargem';
+            st.textContent = '@page { size: A4 portrait; margin: 8mm 0; } html.duas-paginas .list-wrapper { padding-top: 1mm; padding-bottom: 1mm; min-height: 0; }';
+            document.head.appendChild(st);
+          }
+        } else {
+          var pm = document.getElementById('pgMargem');
+          if (pm) pm.remove();
+        }
+      }
+      ajustar();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustar);
+      window.addEventListener('load', ajustar);
+      /* a pré-visualização troca o conteúdo sem recarregar: reajusta a cada troca */
+      if (window.MutationObserver) new MutationObserver(ajustar).observe(document.body, { childList: true });
+    })();
+    <\/script>
+  </body></html>`;
+}
+
+/* ================= ENGINE DA PREVIEW ================= */
+function updatePreview() {
+  const html = buildDocumentHTML();
+  const frame = document.getElementById('previewFrame');
+  const doc = frame.contentDocument;
+
+  if (doc && doc.body && doc.body.innerHTML.trim() !== "") {
+    const parser = new DOMParser();
+    const newDoc = parser.parseFromString(html, 'text/html');
+
+    doc.title = newDoc.title;
+
+    // Cabeçalho (estilos/fontes) só é trocado quando realmente muda: trocar a
+    // cada tecla recarregava as fontes e fazia a folha piscar.
+    if (doc.head && newDoc.head && frame._ultimoHead !== newDoc.head.innerHTML) {
+      frame._ultimoHead = newDoc.head.innerHTML;
+      doc.head.innerHTML = newDoc.head.innerHTML;
+    }
+
+    if (window.atualizarSemPiscar) {
+      atualizarSemPiscar(doc.body, newDoc.body);
+      // avisa o ajuste automático da folha (ele observa as trocas no <body>)
+      var marca = doc.createTextNode('');
+      doc.body.appendChild(marca); doc.body.removeChild(marca);
+    } else {
+      doc.body.innerHTML = newDoc.body.innerHTML;
+    }
+
+    scalePreview();
+  } else {
+    frame.srcdoc = html;
+    setTimeout(scalePreview, 100);
+  }
+}
+
+function scalePreview() {
+  const wrapper = document.getElementById('previewScaleWrapper');
+  const sizer = document.getElementById('iframeSizer');
+  const iframe = document.getElementById('previewFrame');
+  if (!wrapper || !sizer || !iframe) return;
+
+  iframe.style.transform = 'scale(1)';
+  const scale = Math.min(1, wrapper.clientWidth / 794);
+  iframe.style.transform = `scale(${scale})`;
+  sizer.style.height = `${iframe.contentWindow.document.body.scrollHeight * scale}px`;
+}
+
+/* ================= FUNÇÕES DE APOIO ================= */
+function gerarPDF() {
+  const html = buildDocumentHTML();
+  const w = window.open('', '_blank');
+  w.document.open(); w.document.write(html); w.document.close();
+  setTimeout(() => { w.focus(); w.print(); }, 400);
+}
+
+function saveData() { localStorage.setItem('ccb_calendario_ensaios_state', JSON.stringify(STATE)); }
+function loadData() {
+  try {
+    const raw = localStorage.getItem('ccb_calendario_ensaios_state');
+    if(raw) STATE = JSON.parse(raw);
+  } catch(e) {}
+}
+
+function saveState() { saveData(); }
+
+function loadStateFromJSON(text) {
+  try { STATE = JSON.parse(text); init(); return true; } catch(e) { alert('Arquivo inválido.'); return false; }
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(STATE, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'calendario_ensaios.json'; a.click();
+}
+
+function importJSON(ev) {
+  const file = ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { loadStateFromJSON(reader.result); };
+  reader.readAsText(file);
+}
+
+function resetAll() {
+  STATE = {
+    meta: {
+      titulo: "CALENDÁRIO DOS ENSAIOS LOCAIS",
+      subtitulo: "",
+      ano: "",
+      mesInicial: 1,
+      horarioPadrao: "19:30",
+      atualizado: ""
+    },
+    secoes: []
+  };
+  init(); saveData();
+}
+
+function init() {
+  document.getElementById('meta_titulo').value = STATE.meta.titulo || '';
+  document.getElementById('meta_subtitulo').value = STATE.meta.subtitulo || '';
+  document.getElementById('meta_ano').value = STATE.meta.ano || '';
+  document.getElementById('meta_horarioPadrao').value = STATE.meta.horarioPadrao || '19:30';
+  document.getElementById('meta_atualizado').value = STATE.meta.atualizado || '';
+
+  const selMes = document.getElementById('meta_mesInicial');
+  selMes.innerHTML = '';
+  MESES_EXTENSO.forEach((nome, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx + 1;
+    opt.textContent = nome.charAt(0).toUpperCase() + nome.slice(1);
+    if (Number(STATE.meta.mesInicial || 1) === idx + 1) opt.selected = true;
+    selMes.appendChild(opt);
+  });
+
+  renderRegional();
+  renderSecoes();
+  updatePreview();
+}
+
+window.onload = () => {
+  loadData();
+  init();
+  window.addEventListener('resize', scalePreview);
+  setTimeout(scalePreview, 300);
+};
+</script>
+<script>
+/* ---------- barra de cima: resumo, "Salvo" e limpar com desfazer ---------- */
+function atualizarResumo(){
+  const t = (STATE.secoes||[]).length;
+  const n = (STATE.secoes||[]).reduce((a,s)=>a+((s.localidades||[]).length),0);
+  const rp = document.getElementById('resPer'); if (rp) rp.textContent = 'Ensaios locais' + (STATE.meta && STATE.meta.ano ? ' · ' + STATE.meta.ano : '');
+  const rt = document.getElementById('resTab'); if (rt){ rt.textContent = t + (t===1?' seção':' seções'); rt.hidden = !t; }
+  const rl = document.getElementById('resLin'); if (rl){ rl.textContent = n + (n===1?' localidade':' localidades'); rl.hidden = !t; }
+}
+async function limparTudo(){
+  const ok = await UI.confirm('Limpar o calendário inteiro?', 'Todas as seções, localidades e datas saem da tela. Se quiser guardar antes, use Arquivo › Baixar backup.', {danger:true, ok:'Limpar tudo', okIcon:'trash'});
+  if (!ok) return;
+  const antes = JSON.stringify(STATE);
+  resetAll(); atualizarResumo();
+  UI.toast('Calendário limpo.', {action:{label:'Desfazer', icon:'undo', fn:()=>{ loadStateFromJSON(antes); saveData(); }}});
+}
+(function(){
+  const _salvar = saveData;
+  saveData = function(){ const r = _salvar.apply(this, arguments); marcarSalvo(); atualizarResumo(); return r; };
+  const _render = renderSecoes;
+  renderSecoes = function(){ const r = _render.apply(this, arguments); atualizarResumo(); return r; };
+  window.addEventListener('load', ()=> setTimeout(atualizarResumo, 0));
+})();
+</script>
+<script src="/assets/editor.js"></script>
+<script>
+/* Salvar / carregar na nuvem: lógica em /assets/editor.js */
+Nuvem.configurar({
+  regiao: 'calendario',
+  tipo: 'calendario',
+  sugerirNome: function () { return 'calendario_' + new Date().toISOString().slice(0, 10); },
+  conteudo: function () { saveState(); return JSON.stringify(STATE, null, 2); },
+  aplicar: function (texto) { return loadStateFromJSON(texto); }
+});
+</script>
+<script src="/assets/appbar.js"></script>
+<script>
+/* barra de aplicativo (só aparece no celular) */
+AppBar.montar([
+  { ic:'music', rot:'Ensaios', fn:()=>{ aba('tab'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>true },
+  { ic:'eye', rot:'Prévia', fn:()=>{ const h = document.getElementById('previewHost'); if (h) h.scrollIntoView({ block:'start', behavior:'smooth' }); } },
+  { ic:'file', rot:'Arquivo', menu:'#menuArq .menu-box' },
+  { ic:'print', rot:'Imprimir', fn:()=>gerarPDF(), destaque:true }
+]);
+</script>
+</body>
+</html>

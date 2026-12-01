@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel administrativo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/assets/ui.css">
+<script src="/assets/ui.js"></script>
+<style>
+/* ===== Painel administrativo ===== */
+.adm{ max-width:1040px; }
+.adm button{ font-family:var(--font-body); }
+.adm .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.adm :focus-visible{ outline:2px solid var(--brass); outline-offset:2px; }
+
+/* --- Login --- */
+.login-card{ max-width:400px; margin:36px auto 0; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:30px 30px 26px; position:relative; }
+.login-card::before{ content:""; position:absolute; top:0; left:24px; right:24px; height:3px; border-radius:0 0 3px 3px; background:linear-gradient(90deg,var(--brass),var(--brass-lt)); }
+.login-card h2{ margin:0 0 4px; font-family:var(--font-display); font-size:21px; font-weight:600; letter-spacing:-.01em; }
+.login-card p{ margin:0 0 6px; font-size:13.5px; color:var(--muted); line-height:1.5; }
+.login-card .adm-primary{ width:100%; margin-top:22px; padding:12px; }
+
+/* --- Botões --- */
+.adm-primary{ display:inline-flex; align-items:center; justify-content:center; gap:8px; border:none; color:#fdfbf6; background:linear-gradient(180deg,var(--ink-2),var(--ink)); padding:10px 18px; border-radius:10px; font-size:13.5px; font-weight:600; box-shadow:0 8px 18px -10px rgba(27,42,65,.6); cursor:pointer; }
+.adm-primary:hover{ background:linear-gradient(180deg,#34496a,var(--ink-2)); border:none; }
+.adm-primary:disabled{ background:#e9e3d3; color:#a39b86; box-shadow:none; opacity:1; }
+.adm-quiet{ display:inline-flex; align-items:center; gap:7px; background:#fff; border:1.5px solid var(--line); color:var(--ink); padding:9px 14px; border-radius:10px; font-size:13px; font-weight:600; cursor:pointer; }
+.adm-quiet svg{ flex:none; }
+.adm-text{ background:none; border:none; padding:2px 4px; color:var(--brass); font-size:12.5px; font-weight:600; cursor:pointer; border-radius:6px; }
+.adm-text:hover{ color:#7f5d28; text-decoration:underline; border:none; }
+
+/* --- Resumo --- */
+.summary{ display:grid; grid-template-columns:repeat(5,1fr); background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); margin-bottom:18px; overflow:hidden; }
+.summary > div{ padding:16px 20px; border-left:1px solid var(--line); }
+.summary > div:first-child{ border-left:none; }
+.summary .n{ font-family:var(--font-display); font-size:28px; font-weight:600; line-height:1; color:var(--ink); }
+.summary .t{ margin-top:6px; font-size:12.5px; color:var(--muted); font-weight:500; }
+.summary .warn .n{ color:var(--warn); }
+.summary .warn{ background:var(--warn-bg); }
+.summary .bad .n{ color:var(--danger); }
+
+/* --- Barra de ferramentas --- */
+.tools{ display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+.search{ position:relative; flex:1 1 240px; min-width:200px; }
+.search svg{ position:absolute; left:13px; top:50%; transform:translateY(-50%); color:#9a9284; pointer-events:none; }
+.search input{ padding:10px 12px 10px 38px; font-size:14px; border-radius:10px; }
+.seg{ display:flex; gap:4px; background:#ece6d6; padding:4px; border-radius:11px; flex-wrap:wrap; }
+.seg button{ border:none; background:transparent; padding:7px 12px; border-radius:8px; font-size:12.5px; font-weight:600; color:#6d6652; cursor:pointer; }
+.seg button:hover{ color:var(--ink); }
+.seg button[aria-pressed="true"]{ background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(27,42,65,.18); }
+
+/* --- Cartão de usuário --- */
+.ulist{ display:flex; flex-direction:column; gap:16px; }
+.ucard{ background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; border-left:4px solid transparent; }
+.ucard.is-blocked{ border-left-color:var(--danger); }
+.ucard.is-pending{ border-left-color:#d9a21b; }
+.ucard.is-dirty{ border-color:var(--brass-lt); border-left-color:var(--brass); }
+
+.uhead{ display:flex; align-items:center; gap:14px; padding:16px 20px; }
+.avatar{ flex:none; width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fdfbf6; font-family:var(--font-display); font-weight:600; font-size:16px; letter-spacing:.02em; }
+.uid{ flex:1; min-width:0; }
+.uemail{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-weight:600; font-size:15px; color:var(--ink); word-break:break-all; }
+.umeta{ margin-top:2px; font-size:12.5px; color:var(--muted); }
+.tag{ font-size:11px; font-weight:700; padding:2px 9px; border-radius:20px; white-space:nowrap; }
+.tag.admin{ background:var(--warn-bg); color:var(--warn); }
+.tag.off{ background:var(--danger-bg); color:var(--danger); }
+.tag.via{ background:#eef1f6; color:#3a5170; }
+.uctl{ display:flex; align-items:center; gap:12px; flex:none; }
+.uctl select{ width:auto; padding:8px 30px 8px 11px; font-size:13px; font-weight:600; border-radius:9px; }
+
+.sw{ display:inline-flex; align-items:center; gap:9px; background:none; border:none; padding:2px; cursor:pointer; font-size:13px; font-weight:600; color:var(--ink); }
+.sw:hover{ border:none; }
+.sw .track{ width:38px; height:22px; border-radius:20px; background:#cfc8b6; position:relative; transition:background .18s; flex:none; }
+.sw .track::after{ content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .18s; }
+.sw[aria-checked="true"] .track{ background:var(--success); }
+.sw[aria-checked="true"] .track::after{ transform:translateX(16px); }
+.sw .lbl{ min-width:62px; text-align:left; }
+
+.ulists{ padding:16px 20px 6px; border-top:1px solid var(--line); background:#fcfaf5; }
+.ulists-top{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+.ulists-top .ttl{ font-family:var(--font-display); font-size:15px; font-weight:600; }
+.ulists-top .cnt{ margin-left:8px; font-family:var(--font-body); font-size:12.5px; font-weight:500; color:var(--muted); }
+.grp{ margin-bottom:14px; }
+.grp-name{ font-size:12.5px; font-weight:600; color:var(--ink-2); margin-bottom:8px; }
+.chips{ display:flex; flex-wrap:wrap; gap:8px; }
+.chip{ position:relative; display:inline-flex; align-items:center; gap:9px; margin:0; padding:8px 14px 8px 10px; background:#fff; border:1.5px solid var(--line); border-radius:10px; cursor:pointer; font-size:13.5px; font-weight:500; color:var(--ink); transition:border-color .15s, background .15s; user-select:none; }
+.chip:hover{ border-color:var(--brass-lt); }
+.chip input{ position:absolute; opacity:0; width:1px; height:1px; padding:0; border:0; margin:0; }
+.chip .box{ width:18px; height:18px; border-radius:5px; border:1.5px solid #c8bfa8; background:#fff; display:flex; align-items:center; justify-content:center; color:#fff; flex:none; transition:background .15s, border-color .15s; }
+.chip .box svg{ opacity:0; transform:scale(.6); transition:opacity .12s, transform .12s; }
+.chip input:checked + .box{ background:var(--ink); border-color:var(--ink); }
+.chip input:checked + .box svg{ opacity:1; transform:none; }
+.chip:has(input:checked){ background:#f3ecdb; border-color:var(--brass); font-weight:600; }
+.chip:has(input:disabled){ cursor:not-allowed; opacity:.75; }
+.chip:has(input:disabled):hover{ border-color:var(--brass); }
+.admin-note{ display:flex; align-items:center; gap:8px; margin:-2px 0 12px; padding:9px 12px; border-radius:9px; background:var(--warn-bg); color:#6b4a00; font-size:12.5px; font-weight:500; line-height:1.4; }
+.admin-note[hidden]{ display:none; }
+.admin-note svg.ic{ width:15px; height:15px; flex:none; }
+.chip input:focus-visible + .box{ outline:2px solid var(--brass); outline-offset:2px; }
+
+.ufoot{ display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:14px 20px; border-top:1px solid var(--line); }
+.reset{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); }
+.reset .badge{ font-size:11.5px; }
+.reset .adm-quiet, .reset .adm-primary{ padding:6px 12px; font-size:12px; border-radius:8px; }
+.saver{ display:flex; align-items:center; gap:14px; margin-left:auto; }
+.dirty-note{ font-size:12.5px; font-weight:600; color:var(--brass); display:none; }
+.is-dirty .dirty-note{ display:inline; }
+
+.empty-state{ text-align:center; padding:48px 20px; color:var(--muted); font-size:14px; background:var(--card); border:1px dashed var(--line); border-radius:var(--radius); }
+
+/* --- Aviso flutuante --- */
+.toast{ position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px); opacity:0; pointer-events:none; z-index:1000; max-width:min(520px,calc(100vw - 32px)); padding:12px 18px; border-radius:11px; font-size:13.5px; font-weight:500; line-height:1.45; box-shadow:0 14px 34px -12px rgba(27,42,65,.5); transition:opacity .2s, transform .2s; color:#fdfbf6; background:var(--ink); }
+.toast.show{ opacity:1; transform:translate(-50%,0); }
+.toast.error{ background:var(--danger); }
+.toast.ok{ background:var(--success); }
+
+.summary > div[data-f]{ cursor:pointer; transition:background .15s; }
+.summary > div[data-f]:hover{ background:#faf6ec; }
+.summary > div[data-f].on{ box-shadow:inset 0 -3px 0 var(--brass); }
+.seg .ct{ margin-left:5px; font-size:11px; font-weight:700; color:var(--muted); }
+.seg button[aria-pressed="true"] .ct{ color:var(--brass); }
+.search kbd{ position:absolute; right:10px; top:50%; transform:translateY(-50%); }
+.search input:focus ~ kbd, .search input:not(:placeholder-shown) ~ kbd{ display:none; }
+.top-actions{ display:flex; gap:8px; align-items:center; }
+.top-user{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:#cfd8e5; margin-right:6px; }
+.top-user svg.ic{ width:15px; height:15px; }
+header.topbar a.btn-ghost{ display:inline-flex; align-items:center; gap:7px; }
+header.topbar a.btn-ghost svg.ic{ width:15px; height:15px; }
+@media (max-width:640px){ .top-user{ display:none; } header.topbar .lbl-md{ display:none; } }
+
+@media (max-width:820px){
+  .summary{ grid-template-columns:repeat(2,1fr); }
+  .summary > div{ border-left:none; border-top:1px solid var(--line); }
+  .summary > div:nth-child(-n+2){ border-top:none; }
+  .summary > div:nth-child(even){ border-left:1px solid var(--line); }
+  .uhead{ flex-wrap:wrap; }
+  .uctl{ width:100%; justify-content:space-between; }
+}
+@media (max-width:520px){
+  .saver{ width:100%; justify-content:space-between; margin-left:0; }
+  .chip{ flex:1 1 calc(50% - 8px); }
+}
+@media (prefers-reduced-motion:reduce){ .adm *{ transition:none !important; } }
+</style>
+</head>
+<body class="theme">
+<header class="topbar">
+  <div class="brandmark">
+    <img src="/assets/regionalcmlogo.png" alt="CCB" style="height:35px;">
+    <h1>Painel administrativo</h1>
+  </div>
+  <div class="top-actions">
+    <span class="top-user" id="topUser" hidden><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-user"></use></svg><span id="topUserEmail"></span></span>
+    <a href="/admin-listas.html" class="btn-ghost"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grid"></use></svg><span class="lbl-md">Listas</span></a>
+    <a href="#" id="btnSairAdmin" class="btn-ghost"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg><span class="lbl-md">Sair</span></a>
+  </div>
+</header>
+
+<div class="wrap adm">
+  <div class="quickaccess">
+    <div class="quickaccess-icon">
+      <img src="/assets/regionalcmlogo.png" alt="CCB" style="width:56px; height:56px; object-fit:contain; border-radius:0; box-shadow:none;">
+    </div>
+    <div class="quickaccess-body">
+      <h2>Listas de Serviços</h2>
+      <p>Acesse, edite e gere os documentos de cada região em um só lugar.</p>
+      <div class="quickaccess-tags" id="quickaccessTags"></div>
+    </div>
+    <a href="/admin-listas.html" class="quickaccess-cta">Acessar listas<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-right"></use></svg></a>
+  </div>
+
+  <!-- Login do administrador -->
+  <div class="login-card" id="loginBox" style="display:none;">
+    <h2>Acesso do administrador</h2>
+    <p>Entre com sua conta de administrador para gerenciar os usuários e as listas que cada um pode ver.</p>
+    <label for="adminEmail">E-mail</label>
+    <input type="email" id="adminEmail" autocomplete="username">
+    <label for="adminSenha">Senha</label>
+    <input type="password" id="adminSenha" autocomplete="current-password">
+    <button class="adm-primary" id="btnEntrar"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-lock"></use></svg>Entrar</button>
+    <div id="loginMsg" class="msg" style="display:none;"></div>
+  </div>
+
+  <!-- Área de usuários -->
+  <div id="tableBox" style="display:none;">
+    <div class="summary" id="summary"></div>
+
+    <div class="tools">
+      <div class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <label class="sr" for="busca">Buscar usuário</label>
+        <input type="search" id="busca" placeholder="Buscar por e-mail">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <div class="seg" id="filtros" role="group" aria-label="Filtrar usuários">
+        <button data-f="todos" aria-pressed="true">Todos</button>
+        <button data-f="liberados" aria-pressed="false">Liberados</button>
+        <button data-f="bloqueados" aria-pressed="false">Bloqueados</button>
+        <button data-f="senha" aria-pressed="false">Senha pendente</button>
+        <button data-f="admins" aria-pressed="false">Administradores</button>
+      </div>
+      <button class="adm-quiet" id="btnAtualizar">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Atualizar
+      </button>
+    </div>
+
+    <div class="ulist" id="users"></div>
+    <div class="empty-state" id="emptyState" style="display:none;">Nenhum usuário encontrado com esse filtro.</div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+let adminToken = '';
+let users = [];
+const drafts = {};            // alterações ainda não salvas, por e-mail
+let filtro = 'todos';
+let busca = '';
+
+const LISTAS = { regional: 'Regional', campomourao: 'Campo Mourão', cianorte: 'Cianorte', ubirata: 'Ubiratã', pitanga: 'Pitanga', goioere: 'Goioerê', ivaipora: 'Ivaiporã', calendario: 'Calendário dos Ensaios', calendarioanual: 'Calendário Anual de Reuniões', atas: 'Atas e Assembleias', presencamusical: 'Lista de Presença Musical' };
+const GRUPOS = [
+  { nome: 'Listas de serviços', keys: ['regional', 'campomourao', 'cianorte', 'ubirata', 'pitanga', 'goioere', 'ivaipora'] },
+  { nome: 'Calendários', keys: ['calendario', 'calendarioanual'] },
+  { nome: 'Cadastros', keys: ['atas', 'presencamusical'] }
+];
+const CORES = ['#1b2a41', '#a97d3d', '#3f7d5c', '#6b4c7a', '#4a6482', '#9a5b3c'];
+const CHECK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- Aviso flutuante ---------- */
+let toastTimer;
+function toast(texto, tipo) {
+  UI.toast(texto, tipo || 'info');
+}
+
+/* ---------- Cabeçalho / login ---------- */
+(function renderQuickaccessTags() {
+  const host = $('quickaccessTags');
+  Object.values(LISTAS).forEach(nome => {
+    const tag = document.createElement('span');
+    tag.textContent = nome;
+    host.appendChild(tag);
+  });
+})();
+
+$('btnSairAdmin').addEventListener('click', function (e) {
+  e.preventDefault();
+  if (temRascunho() && !confirm('Há alterações não salvas. Sair mesmo assim?')) return;
+  UI.sair();
+});
+
+function temRascunho() {
+  return users.some(u => drafts[u.email] && sujo(u, drafts[u.email]));
+}
+window.addEventListener('beforeunload', e => {
+  if (temRascunho()) { e.preventDefault(); e.returnValue = ''; }
+});
+
+/* Mostra a área de usuários (já autenticado) */
+function entrarNoPainel(token, email) {
+  adminToken = token;
+  $('loginBox').style.display = 'none';
+  $('tableBox').style.display = 'block';
+  if (email) { $('topUserEmail').textContent = email; $('topUser').hidden = false; }
+}
+function mostrarLogin(msg) {
+  $('tableBox').style.display = 'none';
+  $('loginBox').style.display = 'block';
+  if (msg) { const m = $('loginMsg'); m.textContent = msg; m.className = 'msg error'; m.style.display = 'block'; }
+  setTimeout(() => ($('adminEmail').value ? $('adminSenha') : $('adminEmail')).focus(), 30);
+}
+
+/* Se já entrou como administrador neste aparelho, não pede login de novo */
+(function () {
+  const s = UI.sessao();
+  try { $('adminEmail').value = localStorage.getItem('ultimo_email') || ''; } catch (e) {}
+  if (s && s.role === 'admin') {
+    entrarNoPainel(s.token, s.email);
+    carregarUsuarios();
+  } else {
+    mostrarLogin();
+  }
+})();
+
+$('btnEntrar').addEventListener('click', fazerLogin);
+['adminEmail', 'adminSenha'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') fazerLogin(); }));
+
+async function fazerLogin() {
+  const loginMsg = $('loginMsg');
+  loginMsg.style.display = 'none';
+  const email = $('adminEmail').value.trim();
+  const senha = $('adminSenha').value;
+  const fim = UI.busy($('btnEntrar'), 'Entrando...');
+
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: senha })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao entrar');
+    if (data.role !== 'admin') throw new Error('Essa conta não tem permissão de administrador.');
+
+    localStorage.setItem('session_token', data.token);
+    try { localStorage.setItem('ultimo_email', email); } catch (e) {}
+    entrarNoPainel(data.token, email);
+    await carregarUsuarios();
+  } catch (err) {
+    loginMsg.textContent = err.message;
+    loginMsg.className = 'msg error';
+    loginMsg.style.display = 'block';
+  } finally {
+    fim();
+  }
+}
+
+/* ---------- Dados ---------- */
+$('btnAtualizar').addEventListener('click', carregarUsuarios);
+
+function mesmasListas(set, arr) {
+  const a = [...set].sort().join('|');
+  const b = [...(arr || [])].sort().join('|');
+  return a === b;
+}
+function sujo(u, d) {
+  if (d.role !== u.role) return true;
+  if (d.role === 'admin') return false; // administrador sempre tem todas as listas
+  return !mesmasListas(d.lists, u.assignedLists);
+}
+
+async function carregarUsuarios() {
+  const fim = UI.busy($('btnAtualizar'), 'Atualizando...');
+  try {
+    const res = await fetch('/api/admin-list', { headers: { 'Authorization': 'Bearer ' + adminToken } });
+    const data = await res.json();
+    if (res.status === 401 || res.status === 403) {
+      localStorage.removeItem('session_token');
+      mostrarLogin('Sua sessão expirou. Entre de novo para continuar.');
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || 'Erro ao carregar');
+    // descarta rascunhos que não tinham alteração; mantém os que o admin ainda não salvou
+    users.forEach(o => { const d = drafts[o.email]; if (d && !sujo(o, d)) delete drafts[o.email]; });
+    users = data.users || [];
+    render();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    fim();
+  }
+}
+
+/* ---------- Filtros ---------- */
+$('busca').addEventListener('input', e => { busca = e.target.value.trim().toLowerCase(); render(); });
+$('busca').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && e.target.value) { e.target.value = ''; busca = ''; render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $('tableBox').style.display !== 'none') {
+    e.preventDefault(); $('busca').focus();
+  }
+});
+function aplicarFiltro(f) {
+  filtro = f;
+  $('filtros').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === f ? 'true' : 'false'));
+  render();
+}
+$('summary').addEventListener('click', e => {
+  const c = e.target.closest('[data-f]');
+  if (c) aplicarFiltro(filtro === c.dataset.f ? 'todos' : c.dataset.f);
+});
+$('filtros').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  aplicarFiltro(b.dataset.f);
+});
+
+function passaFiltro(u) {
+  if (busca && !String(u.email).toLowerCase().includes(busca)) return false;
+  switch (filtro) {
+    case 'liberados': return !!u.active;
+    case 'bloqueados': return !u.active;
+    case 'senha': return u.passwordReset === 'pending' || u.passwordReset === 'approved';
+    case 'admins': return u.role === 'admin';
+    default: return true;
+  }
+}
+
+/* ---------- Renderização ---------- */
+function renderResumo() {
+  const total = users.length;
+  const lib = users.filter(u => u.active).length;
+  const bloq = total - lib;
+  const adm = users.filter(u => u.role === 'admin').length;
+  const pend = users.filter(u => u.passwordReset === 'pending').length;
+  const cel = (n, t, cls, f) => `<div class="${cls || ''}${filtro === f ? ' on' : ''}" data-f="${f}" title="Mostrar só estes"><div class="n">${n}</div><div class="t">${t}</div></div>`;
+  $('summary').innerHTML =
+    cel(total, total === 1 ? 'usuário cadastrado' : 'usuários cadastrados', '', 'todos') +
+    cel(lib, 'com acesso liberado', '', 'liberados') +
+    cel(bloq, bloq === 1 ? 'bloqueado' : 'bloqueados', bloq ? 'bad' : '', 'bloqueados') +
+    cel(adm, adm === 1 ? 'administrador' : 'administradores', '', 'admins') +
+    cel(pend, pend === 1 ? 'pedido de nova senha' : 'pedidos de nova senha', pend ? 'warn' : '', 'senha');
+  const senhaTotal = users.filter(u => u.passwordReset === 'pending' || u.passwordReset === 'approved').length;
+  const cont = { todos: total, liberados: lib, bloqueados: bloq, senha: senhaTotal, admins: adm };
+  $('filtros').querySelectorAll('button[data-f]').forEach(b => {
+    let ct = b.querySelector('.ct');
+    if (!ct) { ct = document.createElement('span'); ct.className = 'ct'; b.appendChild(ct); }
+    ct.textContent = cont[b.dataset.f];
+  });
+}
+
+function render() {
+  renderResumo();
+  const host = $('users');
+  host.replaceChildren();
+  const vis = users.filter(passaFiltro);
+  $('emptyState').style.display = vis.length ? 'none' : 'block';
+  vis.forEach(u => host.appendChild(cardUsuario(u)));
+}
+
+function iniciais(email) {
+  const local = String(email).split('@')[0];
+  const partes = local.split(/[._\-+0-9]+/).filter(Boolean);
+  const s = partes.length > 1 ? partes[0][0] + partes[1][0] : local.slice(0, 2);
+  return (s || '?').toUpperCase();
+}
+function corAvatar(email) {
+  let h = 0;
+  for (const c of String(email)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return CORES[h % CORES.length];
+}
+
+function gruposDeListas() {
+  const usadas = new Set(GRUPOS.flatMap(g => g.keys));
+  const extras = Object.keys(LISTAS).filter(k => !usadas.has(k));
+  const grupos = GRUPOS.map(g => ({ nome: g.nome, keys: g.keys.filter(k => LISTAS[k]) }));
+  if (extras.length) grupos.push({ nome: 'Outras', keys: extras });
+  return grupos.filter(g => g.keys.length);
+}
+
+function cardUsuario(u) {
+  const d = drafts[u.email] || (drafts[u.email] = { lists: new Set(u.assignedLists || []), role: u.role });
+  const total = Object.keys(LISTAS).length;
+  const dataFmt = u.createdAt ? new Date(u.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+  const chipsHTML = gruposDeListas().map(g => `
+    <div class="grp">
+      <div class="grp-name">${esc(g.nome)}</div>
+      <div class="chips">${g.keys.map(k => `
+        <label class="chip"><input type="checkbox" value="${esc(k)}"${d.lists.has(k) ? ' checked' : ''}><span class="box">${CHECK}</span><span>${esc(LISTAS[k])}</span></label>`).join('')}
+      </div>
+    </div>`).join('');
+
+  let resetHTML = '<span>Sem pedido de nova senha</span>';
+  if (u.passwordReset === 'pending') {
+    resetHTML = `<span class="badge admin">Pediu nova senha</span>
+      <button class="adm-primary" data-act="aprovar">Aprovar</button>
+      <button class="adm-quiet" data-act="cancelar">Recusar</button>`;
+  } else if (u.passwordReset === 'approved') {
+    resetHTML = `<span class="badge yes">Nova senha aprovada</span>
+      <span>Aguardando o usuário definir a senha</span>
+      <button class="adm-quiet" data-act="cancelar">Cancelar</button>`;
+  }
+
+  const card = document.createElement('article');
+  card.innerHTML = `
+    <div class="uhead">
+      <div class="avatar" style="background:${corAvatar(u.email)}" aria-hidden="true">${esc(iniciais(u.email))}</div>
+      <div class="uid">
+        <div class="uemail"><span>${esc(u.email)}</span>
+          ${u.role === 'admin' ? '<span class="tag admin">Administrador</span>' : ''}
+          ${u.provider ? `<span class="tag via">via ${u.provider === 'google' ? 'Google' : 'Microsoft'}</span>` : ''}
+          ${u.active ? '' : '<span class="tag off">Bloqueado</span>'}
+        </div>
+        <div class="umeta">Cadastrado em ${esc(dataFmt)}</div>
+      </div>
+      <div class="uctl">
+        <label class="sr" for="role-${esc(u.email)}">Papel</label>
+        <select id="role-${esc(u.email)}" data-role>
+          <option value="padrao"${d.role === 'padrao' ? ' selected' : ''}>Usuário padrão</option>
+          <option value="admin"${d.role === 'admin' ? ' selected' : ''}>Administrador</option>
+        </select>
+        <button class="sw" role="switch" aria-checked="${u.active ? 'true' : 'false'}" data-act="acesso" title="${u.active ? 'Clique para bloquear' : 'Clique para liberar'}">
+          <span class="track"></span><span class="lbl">${u.active ? 'Liberado' : 'Bloqueado'}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="ulists">
+      <div class="ulists-top">
+        <div class="ttl">Listas liberadas<span class="cnt" data-cnt></span></div>
+        <div data-lote><button class="adm-text" data-act="todas">Marcar todas</button><button class="adm-text" data-act="nenhuma">Limpar</button></div>
+      </div>
+      <div class="admin-note" data-admin-note><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-lock"></use></svg><span>Administradores têm acesso a todas as listas. Para escolher listas, mude o papel para "Usuário padrão".</span></div>
+      ${chipsHTML}
+    </div>
+
+    <div class="ufoot">
+      <div class="reset">${resetHTML}</div>
+      <div class="saver">
+        <span class="dirty-note">Alterações não salvas</span>
+        <button class="adm-primary" data-act="salvar">Salvar alterações</button>
+      </div>
+    </div>`;
+
+  card.className = 'ucard' + (u.active ? '' : ' is-blocked') + (u.passwordReset === 'pending' ? ' is-pending' : '');
+
+  const sync = () => {
+    const adm = d.role === 'admin';
+    card.classList.toggle('is-admin', adm);
+    card.querySelectorAll('.chip input').forEach(i => {
+      i.disabled = adm;
+      i.checked = adm || d.lists.has(i.value);
+    });
+    card.querySelector('[data-lote]').hidden = adm;
+    card.querySelector('[data-admin-note]').hidden = !adm;
+    const n = adm ? total : d.lists.size;
+    card.querySelector('[data-cnt]').textContent = n + ' de ' + total + (adm ? ' (todas)' : '');
+    const s = sujo(u, d);
+    card.classList.toggle('is-dirty', s);
+    card.querySelector('[data-act="salvar"]').disabled = !s;
+  };
+
+  card.addEventListener('change', e => {
+    if (e.target.matches('.chip input')) {
+      if (d.role === 'admin') return;
+      e.target.checked ? d.lists.add(e.target.value) : d.lists.delete(e.target.value);
+      sync();
+    } else if (e.target.matches('[data-role]')) {
+      d.role = e.target.value;
+      sync();
+    }
+  });
+
+  card.addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'todas' || act === 'nenhuma') {
+      if (d.role === 'admin') return;
+      d.lists = act === 'todas' ? new Set(Object.keys(LISTAS)) : new Set();
+      card.querySelectorAll('.chip input').forEach(i => { i.checked = d.lists.has(i.value); });
+      sync();
+    } else if (act === 'acesso') {
+      if (u.active) {
+        UI.confirm('Bloquear acesso?', u.email + ' não vai mais conseguir entrar até ser liberado de novo.', { danger: true, ok: 'Bloquear', okIcon: 'lock' })
+          .then(ok => { if (ok) alternarAcesso(u.email, false, b); });
+      } else alternarAcesso(u.email, true, b);
+    }
+    else if (act === 'aprovar') aprovarRedefinicao(u.email, b);
+    else if (act === 'cancelar') cancelarRedefinicao(u.email, b);
+    else if (act === 'salvar') salvar(u, d, b);
+  });
+
+  sync();
+  return card;
+}
+
+/* ---------- Ações ---------- */
+function postJSON(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+    body: JSON.stringify(body)
+  });
+}
+
+async function aprovarRedefinicao(email, btn) {
+  btn.disabled = true;
+  try {
+    const res = await postJSON('/api/admin-approve-reset', { email });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao aprovar redefinição');
+    toast(`Nova senha aprovada para ${email}. Ele(a) já pode definir a senha no próximo login.`, 'ok');
+    await carregarUsuarios();
+  } catch (err) {
+    toast(err.message, 'error');
+    btn.disabled = false;
+  }
+}
+
+async function cancelarRedefinicao(email, btn) {
+  btn.disabled = true;
+  try {
+    const res = await postJSON('/api/admin-cancel-reset', { email });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao cancelar redefinição');
+    toast(`Pedido de nova senha de ${email} cancelado.`, 'ok');
+    await carregarUsuarios();
+  } catch (err) {
+    toast(err.message, 'error');
+    btn.disabled = false;
+  }
+}
+
+async function alternarAcesso(email, active, btn) {
+  btn.disabled = true;
+  try {
+    const res = await postJSON('/api/admin-set-active', { email, active });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erro ao atualizar acesso');
+    toast(`${email} ${active ? 'liberado' : 'bloqueado'} com sucesso.`, 'ok');
+    await carregarUsuarios();
+  } catch (err) {
+    toast(err.message, 'error');
+    btn.disabled = false;
+  }
+}
+
+async function salvar(u, d, btn) {
+  const fim = UI.busy(btn, 'Salvando...');
+  try {
+    // Uma chamada só: grava listas e papel juntos (antes eram duas ao mesmo
+    // tempo, e a que terminava por último apagava a alteração da outra).
+    const lists = d.role === 'admin' ? Object.keys(LISTAS) : [...d.lists];
+    const res = await postJSON('/api/admin-update', { email: u.email, role: d.role, lists });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Erro ao salvar alterações');
+
+    delete drafts[u.email];
+    toast(`${u.email} atualizado com sucesso.`, 'ok');
+    await carregarUsuarios();
+  } catch (err) {
+    toast(err.message, 'error');
+    fim();
+  }
+}
+</script>
+</body>
+</html>

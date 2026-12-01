@@ -74,6 +74,8 @@
         const n = Math.max(0, (l.inst[op.k] || 0) + op.d); if (n) l.inst[op.k] = n; else delete l.inst[op.k]; l.total = '';
         return;
       }
+      case 'lc': { if (!S.cadloc) S.cadloc = []; const x = S.cadloc.find(y => y.id === op.id); if (x) x.nome = op.nome; else S.cadloc.push({ id: op.id, nome: op.nome }); return; }
+      case 'lc-': { if (S.cadloc) S.cadloc = S.cadloc.filter(y => y.id !== op.id); return; }
       case 'l-': { if (op.para) { APELIDO[op.id] = op.para; if (CT === op.id) CT = op.para; } const lid = op.para ? op.id : (APELIDO[op.id] || op.id); S.locais = S.locais.filter(x => x.id !== lid); } return;
       case 'x': if (op.c !== S.chamada.id) return; if (op.inst || op.loc) S.toca[op.i] = { inst: op.inst || '', loc: op.loc || '' }; else delete S.toca[op.i]; return;
     }
@@ -153,7 +155,7 @@
     if (m.t === 'gente') { gente = Math.max(0, (m.n || 1) - 1); mostrarVivo(); return; }
     if (m.t === 'tudo') {
       const primeira = !S;
-      S = { modo: m.modo || '', todasLocs: m.todasLocs || [], chamada: m.chamada, irmaos: m.irmaos || [], marcas: m.marcas || {}, toca: m.toca || {}, antes: m.antes || {}, antesLocs: m.antesLocs || [], locais: (m.locais || []).map(l => Object.assign({ nome: '', total: '', inst: {} }, l)) };
+      S = { modo: m.modo || '', todasLocs: m.todasLocs || [], cadloc: Array.isArray(m.cadloc) ? m.cadloc : null, chamada: m.chamada, irmaos: m.irmaos || [], marcas: m.marcas || {}, toca: m.toca || {}, antes: m.antes || {}, antesLocs: m.antesLocs || [], locais: (m.locais || []).map(l => Object.assign({ nome: '', total: '', inst: {} }, l)) };
       fila.forEach(l => l.ops.forEach(aplicar));   // o que ainda não foi confirmado continua valendo na tela
       if (primeira) montar(); else semPular(desenhar);
       return;
@@ -245,7 +247,7 @@
         <div class="busca">${ICO('search')}<input id="buscaLoc" type="search" placeholder="Procurar localidade" value="${esc(BUSCA_L)}" autocomplete="off" aria-label="Procurar localidade"></div>
         <div id="locais"></div>
         <div class="dica" id="tots"></div>
-        <datalist id="dlLoc">${[...new Set(S.locais.map(l => l.nome).concat(S.antesLocs).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+        <datalist id="dlLoc">${nomesLocs().map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
       document.getElementById('buscaLoc').addEventListener('input', e => { BUSCA_L = e.target.value; desenharLocais(); });
       desenharLocais(); desenharTotais();
     }
@@ -307,12 +309,12 @@
     if (!CT || !S.locais.some(l => l.id === CT) || (ps.length && !lst.some(l => l.id === CT))) CT = (lst[0] || {}).id || null;
     const l = S.locais.find(x => x.id === CT);
     const cols = [...new Set(COLS_BASE.concat(EXTRA, l ? Object.keys(l.inst) : []))];
-    const tem = new Set(S.locais.map(x => norm(x.nome))), sug = [...new Set(S.antesLocs)].filter(n => !tem.has(norm(n)) && (!ps.length || ps.every(p => norm(n).replace(/[-–·,/]+/g, ' ').includes(p)))).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+    const tem = new Set(S.locais.map(x => norm(x.nome))), sug = [...new Set((S.cadloc && S.cadloc.length) ? S.cadloc.map(x => x.nome) : S.antesLocs)].filter(n => !tem.has(norm(n)) && (!ps.length || ps.every(p => norm(n).replace(/[-–·,/]+/g, ' ').includes(p)))).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
     semPular(() => { el.innerHTML = `
       ${lst.length || sug.length ? `<label class="ct-lab" for="ctSel">Localidade</label><select id="ctSel" class="floc ct-sel">
         ${CT ? '' : '<option value="" selected>Escolha a localidade…</option>'}
         ${lst.length ? `<optgroup label="Nesta lista">${lst.map(x => `<option value="${x.id}"${x.id === CT ? ' selected' : ''}>${esc(x.nome || 'Sem nome')}</option>`).join('')}</optgroup>` : ''}
-        ${sug.length ? `<optgroup label="Do último ensaio (escolha para pôr)">${sug.map(n => `<option value="sug:${esc(n)}">＋ ${esc(n)}</option>`).join('')}</optgroup>` : ''}
+        ${sug.length ? `<optgroup label="${(S.cadloc && S.cadloc.length) ? 'Outras localidades (escolha para pôr)' : 'Do último ensaio (escolha para pôr)'}">${sug.map(n => `<option value="sug:${esc(n)}">＋ ${esc(n)}</option>`).join('')}</optgroup>` : ''}
       </select>` : ''}
       <form class="ct-nova" id="ctNovaF"><input id="ctNova" list="dlLoc" placeholder="Nova localidade (ex.: Peabiru - Central)" autocomplete="off" value="${esc(NOVA_LOC || (ps.length && !lst.length ? bonito(BUSCA_L) : ''))}" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr</button></form>
       ${l ? `<div class="ct-h"><b>${esc(l.nome || 'Sem nome')}</b><span>total <b>${total(l)}</b></span></div>
@@ -355,8 +357,10 @@
   const trocaModo = () => `<div class="lf-modo" role="tablist"><button type="button" data-musmodo="form" class="${MUS_MODO === 'form' ? 'on' : ''}">${ICO('plus')}Lançar</button><button type="button" data-musmodo="contador" class="${MUS_MODO === 'contador' ? 'on' : ''}">${ICO('grid')}Contador</button></div>`;
   // todas as localidades: as desta chamada e todas as já cadastradas, em ordem alfabética
   function nomesLocs() {
-    const m = new Map(); S.locais.forEach(l => { if (String(l.nome || '').trim()) m.set(norm(l.nome), l.nome); });
-    (S.todasLocs || []).concat(S.antesLocs || []).forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); });
+    // a mesma lista do sistema: só o cadastro de localidades (aba Localidades)
+    const m = new Map();
+    if (!(S.cadloc && S.cadloc.length)) S.locais.forEach(l => { if (String(l.nome || '').trim()) m.set(norm(l.nome), l.nome); });
+    ((S.cadloc && S.cadloc.length) ? S.cadloc.map(x => x.nome) : (S.todasLocs || [])).forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); });
     return [...m.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
   }
   function selLocHTML(id) {
@@ -376,13 +380,12 @@
     const usados = new Set(); S.locais.forEach(l => Object.keys(l.inst).forEach(k => usados.add(k)));
     const lista = [...new Set(FORM_INST.concat([...usados]))];
     el.innerHTML = `<div class="lf">
-      <label class="ct-lab" for="lfLoc">1. Localidade</label>${selLocHTML('lfLoc')}
-      <label class="ct-lab lf-l2">2. Toque nos instrumentos (cada toque soma 1)</label>
+      <label class="ct-lab lf-l2">Toque nos instrumentos (cada toque soma 1)</label>
       <div class="lf-inst">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => botaoInst(k)).join('')}</div>` : ''; }).join('')}</div>
       <div class="lf-feed" id="lfFeed"></div>
       <div class="lf-res" id="lfRes"></div>
       <div class="lf-espaco" aria-hidden="true"></div>
-      <div class="lf-barra" id="lfBarra" role="region" aria-label="Lançar"></div></div>`;
+      <div class="lf-barra" id="lfBarra" role="region" aria-label="Localidade e lançar">${barraLocHTML('lfLoc')}<div class="lf-b-linha" id="lfBarInfo"></div></div></div>`;
     lfFeed(); lfResumo(); lfBarra();
   }
   function botaoInst(k) {
@@ -390,12 +393,17 @@
     return `<button type="button" data-lf="${esc(k)}" class="${n ? 'sel' : ''}" aria-pressed="${n ? 'true' : 'false'}">${esc(k)}${n ? `<i class="lf-n">${n}</i><span class="lf-m" data-lfm="${esc(k)}" role="button" aria-label="Tirar 1 ${esc(k)}">−</span>` : ''}</button>`;
   }
   // barra que acompanha a página no celular: o que vai ser lançado + botão Lançar
+  // a localidade fica na própria barra de baixo, junto do Lançar
+  function barraLocHTML(id) {
+    const h = selLocHTML(id).replace(/lfNova/g, id === 'ogLoc' ? 'ogNova' : 'lfNova');
+    return `<div class="lf-b-loc">${ICO('pin')}${h}</div>`;
+  }
   function lfBarra() {
-    const el = document.getElementById('lfBarra') || document.getElementById('ogBarra'); if (!el) return;
+    const el = document.getElementById('lfBarInfo'); if (!el) return;
     const org = S.modo === 'org', n = org ? LF.qtd : selTotal();
     const itens = org ? `${LF.qtd} organista${LF.qtd > 1 ? 's' : ''}` : Object.keys(LF.sel).sort(ordInst).map(k => `${LF.sel[k]} ${esc(k)}`).join(' · ');
     const falta = !LF.loc ? 'Escolha a localidade' : !n ? 'Toque nos instrumentos' : '';
-    el.innerHTML = `<div class="lf-b-txt"><b>${esc(LF.loc || 'Sem localidade')}</b><small>${falta && !(org && LF.loc) ? falta : itens}</small></div>
+    el.innerHTML = `<div class="lf-b-txt"><b>${falta && !(org && LF.loc) ? falta : (org ? 'Organistas' : 'Para lançar')}</b><small>${LF.loc ? itens || '—' : 'escolha acima'}</small></div>
       ${!org && n ? `<button type="button" class="lf-b-limpar" data-lflimpa>Limpar</button>` : ''}
       <button type="button" class="primary lf-b-ok" id="lfOk"${LF.loc && n ? '' : ' disabled'}>${ICO('check')}Lançar${n ? ' ' + n : ''}</button>`;
   }
@@ -441,12 +449,17 @@
       body: `<p class="ui-modal__p">Você marcou ${itens} em <b>${esc(LF.loc || 'nenhuma localidade')}</b> e ainda <b>não lançou</b>.</p><p class="ui-modal__p">Mudando para ${novo}, essas marcações são apagadas (não são lançadas).</p>`,
       actions: [{ label: 'Cancelar', value: false }, { label: 'Mudar', value: true, primary: true, icon: 'arrow-right' }]
     });
-    if (ok) { LF.sel = {}; lfEscolherLoc(v); }
+    if (ok) { const ks = Object.keys(LF.sel); LF.sel = {}; ks.forEach(atualizarBotao); lfEscolherLoc(v); }
     else { const s2 = document.getElementById(sel.id); if (s2) s2.value = nomesLocs().find(x => norm(x) === norm(LF.loc)) || LF.loc || ''; }
   }
   function lfEscolherLoc(v) {
-    if (v === '__outra') { LF.outra = true; if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
+    if (v === '__outra') { LF.outra = true; const b = document.querySelector('.lf-b-loc'); if (b) { const t = document.createElement('div'); t.innerHTML = barraLocHTML(S.modo === 'org' ? 'ogLoc' : 'lfLoc'); b.replaceWith(t.firstChild); } else if (S.modo === 'org') desenharOrg(); else desenharForm(); const i = document.getElementById('lfNova') || document.getElementById('ogNova'); if (i) i.focus(); return; }
+    const eraOutra = LF.outra;
     LF.outra = false; LF.loc = v; try { localStorage.setItem('pm_link_lfloc_' + CODIGO, v); } catch (e) {}
+    // só a barra e o resumo mudam (a página não pula)
+    const b = document.querySelector('.lf-b-loc');
+    if (b && !eraOutra) { lfBarra(); if (S.modo === 'org') desenharOrgResumo(); else lfResumo(); return; }
+    if (b) { const id = S.modo === 'org' ? 'ogLoc' : 'lfLoc'; const t = document.createElement('div'); t.innerHTML = barraLocHTML(id); b.replaceWith(t.firstChild); lfBarra(); if (S.modo === 'org') desenharOrgResumo(); else lfResumo(); return; }
     if (S.modo === 'org') desenharOrg(); else desenharForm();
   }
   function flash(b, txt, depois) { if (!b) return; const o = depois || b.innerHTML; b.classList.add('ok'); b.innerHTML = txt; setTimeout(() => { b.classList.remove('ok'); b.innerHTML = o; }, 800); }
@@ -484,13 +497,12 @@
     const sub = document.getElementById('sub'); if (sub) sub.textContent = [S.chamada.ocasiao || 'Ensaio Regional', dataLonga(S.chamada.data)].filter(Boolean).join(' · ');
     el.innerHTML = `<div class="cont" id="ogTot"></div>
       <div class="lf og-f">
-        <label class="ct-lab" for="ogLoc">Localidade</label>${selLocHTML('ogLoc').replace(/lfNova/g, 'ogNova')}
         <div class="lf-p2 og-q"><label class="ct-lab">Quantas organistas?</label>${qtdHTML()}</div>
         <div class="lf-feed" id="ogFeed"></div>
       </div>
       <h2 class="sec">Organistas por localidade</h2><div class="og-lista" id="ogLista"></div>
-      <p class="dica">Escolha a localidade e a quantidade e toque em <b>Lançar</b> (embaixo). Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
-      <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Lançar"></div>`;
+      <p class="dica">Escolha a quantidade e, embaixo, a localidade; depois toque em <b>Lançar</b>. Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
+      <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Localidade e lançar">${barraLocHTML('ogLoc')}<div class="lf-b-linha" id="lfBarInfo"></div></div>`;
     desenharOrgResumo(); lfFeed(); lfBarra();
   }
   function desenharOrgResumo() {
@@ -566,6 +578,7 @@
   // mudanças que chegaram: só o necessário
   function atualizar(ops) {
     if (!S) return;
+    if (ops.some(op => op.t === 'lc' || op.t === 'lc-')) { if (S.modo === 'org') { if (document.activeElement && document.activeElement.id !== 'ogNova') desenharOrg(); return; } if (MUS_MODO === 'form' && document.getElementById('lf')) desenharForm(); else if (ABA === 'mus') desenharLocais(); }
     if (S.modo === 'org') { desenharOrgResumo(); return; }
     if (ops.some(op => op.t === 'c')) cabecalho();
     if (ABA === 'min') {

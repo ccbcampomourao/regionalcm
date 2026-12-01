@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script>
+(function () {
+  /* Se o login guardado neste aparelho ainda vale, mostra a página na hora e confere no servidor em paralelo
+     (antes a tela ficava em branco esperando o servidor, e sem internet mandava para o login). */
+  var __ok = (function () { try { var p = JSON.parse(atob((localStorage.getItem('session_token') || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))); if (p && p.exp > Date.now() + 60000 && (p.role === 'admin' || (p.lists || []).indexOf('goioere') >= 0)) { window.__SESSAO_PREVIA = { ok: true, role: p.role === 'admin' ? 'admin' : 'padrao', lists: p.lists || [] }; return true; } } catch (e) {} return false; })();
+  document.documentElement.style.visibility = __ok ? 'visible' : 'hidden';
+  var token = localStorage.getItem('session_token');
+  if (!token) { window.location.replace('/login.html'); return; }
+  fetch('/api/verify-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: token, list: 'goioere' })
+  }).then(function (r) { if (__ok && !r.ok && r.status !== 401 && r.status !== 403) throw new Error('servidor'); return r.json(); }).then(function (data) {
+    if (data && data.ok) {
+      document.documentElement.style.visibility = 'visible';
+      var lists = Array.isArray(data.lists) ? data.lists : [];
+      function montarBarraTopo() {
+        var bar = document.createElement('div');
+        bar.style.cssText = 'position:fixed; top:12px; right:12px; z-index:99999; display:flex; gap:8px;';
+
+        if (data.role === 'admin' || lists.length > 1) {
+          var backBtn = document.createElement('a');
+          backBtn.href = data.role === 'admin' ? '/admin-listas.html' : '/minhas-listas.html';
+          backBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg>Voltar'; backBtn.className = 'topnav-btn';
+          backBtn.style.cssText = 'background:#fff; color:#1b2a41; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; border:1.5px solid #e4dcc9; box-shadow:0 4px 10px -4px rgba(27,42,65,.3);';
+          bar.appendChild(backBtn);
+        }
+
+        var sairBtn = document.createElement('a');
+        sairBtn.href = '#';
+        sairBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg>Sair'; sairBtn.className = 'topnav-btn';
+        sairBtn.style.cssText = 'background:linear-gradient(180deg,#2c3f5c,#1b2a41); color:#fdfbf6; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; box-shadow:0 6px 16px -6px rgba(27,42,65,.5);';
+        sairBtn.onclick = function (e) {
+          e.preventDefault();
+          localStorage.removeItem('session_token');
+          window.location.href = '/login.html';
+        };
+        bar.appendChild(sairBtn);
+
+        document.body.appendChild(bar);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', montarBarraTopo);
+      } else {
+        montarBarraTopo();
+      }
+    } else {
+      localStorage.removeItem('session_token');
+      window.location.replace('/login.html');
+    }
+  }).catch(function () { if (!__ok) window.location.replace('/login.html'); });
+})();
+</script>
+<meta charset="UTF-8">
+<title>LISTA GOIOERÊ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --primary: #1b2a41; --primary-2: #2c3f5c; --brass: #a97d3d; --brass-lt: #c99a55; --accent: #b04b3c; --bg: #f5f1e8; --line: #e4dcc9; }
+  * { box-sizing: border-box; font-family: 'Inter', Arial, sans-serif; }
+  body { margin: 0; background: var(--bg); color: #24304a; }
+  header { background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fdfbf6; padding: 16px 22px; box-shadow: 0 2px 12px rgba(27,42,65,.15); }
+  header h1 { margin: 0; font-size: 19px; font-family: 'Fraunces', Georgia, serif; font-weight: 600; letter-spacing: .01em; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: 0.85; }
+  .wrap { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; flex: 1; min-width: 320px; box-shadow: 0 1px 2px rgba(27,42,65,.04), 0 10px 30px -14px rgba(27,42,65,.18); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  
+  button { cursor: pointer; font-weight: 600; border: 1.5px solid var(--line); background: #fff; color: var(--primary); padding: 8px 13px; border-radius: 9px; font-size: 13px; transition: 0.15s;}
+  button:hover { border-color: var(--brass-lt); }
+  button.danger { color: var(--accent); border-color: var(--accent); }
+  button.primary { background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fdfbf6; border-color: var(--primary); box-shadow: 0 6px 14px -8px rgba(27,42,65,.5); }
+  
+  input[type=text], input[type=date], select { 
+    border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 13px; width: 100%; 
+  }
+  input:focus, select:focus{ outline:none; border-color:var(--brass); box-shadow:0 0 0 3px rgba(169,125,61,.15); }
+  label { font-size: 12px; font-weight: 700; color: var(--primary-2); display: block; margin-bottom: 2px; }
+  
+  .row-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
+  
+  .section { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; background: #fff; overflow:hidden; transition: 0.2s; }
+  .section.over { border: 2px dashed var(--brass); opacity: 0.7; }
+  .drag-handle { cursor: grab; font-size: 18px; color: #9a9284; padding-right: 8px; user-select: none; }
+  .drag-handle:active { cursor: grabbing; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f6f2e7; flex-wrap: wrap; gap: 8px;}
+  .section-body { padding: 12px; display: none; }
+  .section.open .section-body { display: block; }
+  .toggle-chevron { cursor: pointer; font-size: 13px; color: var(--primary-2); user-select: none; padding: 2px 6px; border-radius: 6px; transition: transform 0.15s; }
+  .toggle-chevron:hover { background: rgba(169,125,61,.15); }
+  .section.open .toggle-chevron { transform: rotate(90deg); }
+  .entry { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; position: relative; background: #fafaf5; }
+  .remove-btn { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 11px; font-weight: bold; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; cursor: pointer;}
+  .listgroup{ border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; }
+  .listitem{ display:flex; gap:6px; margin-bottom:6px; align-items:center; }
+  .listitem input[type=text]{ flex:1; }
+  .add-section-types{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .add-section-types button{ font-size:12px; }
+  
+  /* ======== PREVIEW PÁGINA ÚNICA ======== */
+  #previewHost { flex: 1.3; position: sticky; top: 16px; height: calc(100vh - 32px); display: flex; flex-direction: column; min-width: 450px;}
+  #previewScaleWrapper { flex: 1; overflow-y: auto; background: #525659; border: 1px solid var(--line); border-radius: 8px; padding: 10px 0; }
+  #iframeSizer { display: flex; justify-content: center; overflow: hidden; width:100%; }
+  #previewFrame { width: 210mm; min-height: 297mm; border: none; background: #fff; transform-origin: top center; box-shadow: 0 4px 12px rgba(0,0,0,0.25); flex-shrink: 0; }
+
+  @media (max-width:980px){ .wrap{flex-direction:column;} #previewHost{position:static; height:auto; min-width:100%;} }
+</style>
+<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/editor.css">
+<script src="/assets/ui.js"></script>
+</head>
+<body>
+<header>
+  <h1>Gerador de Lista CCB - Goioerê</h1>
+  <p>Lista de Serviços da Obra de Deus, com tipos de tabela fixos.</p>
+</header>
+
+<div class="wrap">
+  <div class="panel" id="formPanel">
+    <div class="toolbar">
+      <button class="primary" onclick="gerarPDF()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Imprimir / PDF</button>
+      <button onclick="exportJSON()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Baixar backup</button>
+      <button onclick="document.getElementById('importInput').click()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-upload"></use></svg>Abrir backup</button>
+      <input type="file" id="importInput" accept=".json" style="display:none" onchange="importJSON(event)">
+      <button id="btnListaSalvar" onclick="salvarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-up"></use></svg>Salvar na nuvem</button>
+      <button id="btnListaCarregar" onclick="carregarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-down"></use></svg>Carregar da nuvem</button>
+      <button class="danger" onclick="if(confirm('Limpar tudo?')) resetAll()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg>Limpar tudo</button>
+    </div>
+
+    <div class="row-grid" style="grid-template-columns: 1fr 1fr;">
+      <div><label>Título Superior</label><input type="text" id="meta_titulo" value="ADM - GOIOERÊ – PR" readonly style="background:#eee"></div>
+      <div><label>Subtítulo</label><input type="text" id="meta_subtitulo" value="Lista de Serviços da Obra de Deus" readonly style="background:#eee"></div>
+      <div><label>Período (Ex: Julho/2026)</label><input type="text" id="meta_periodo" placeholder="Julho/2026" oninput="updateMeta('periodo', this.value)"></div>
+      <div><label>Rodapé (Opcional)</label><input type="text" id="meta_rodape" placeholder="Ex: *Sujeito a alterações" oninput="updateMeta('rodape', this.value)"></div>
+    </div>
+
+    <div style="margin-bottom: 12px; padding-top: 10px; border-top: 1px solid var(--line);">
+      <label style="margin-bottom:6px;">Adicionar tabela</label>
+      <div class="add-section-types" id="addButtons"></div>
+    </div>
+
+    <div id="sectionsContainer"></div>
+  </div>
+
+  <div class="panel" id="previewHost">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="margin:0;color:var(--primary)">Pré-visualização (Folha A4)</h3>
+    </div>
+    <div id="previewScaleWrapper">
+      <div id="iframeSizer">
+        <iframe id="previewFrame"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+
+
+
+let STATE = {
+  meta: {
+    titulo: "ADM - GOIOERÊ – PR",
+    subtitulo: "Lista de Serviços da Obra de Deus",
+    periodo: "",
+    rodape: ""
+  },
+  sections: []
+};
+
+const SECTION_TYPES = {
+  tabela_hora: { label: "Tabela com Hora", kind: "hora", customTitle: true },
+  tabela_3col: { label: "Tabela 3 Colunas", kind: "col3", customTitle: true },
+  tabela_4col: { label: "Tabela 4 Colunas", kind: "col4", customTitle: true },
+  tabela_5col: { label: "Tabela 5 Colunas com Hora", kind: "col5", customTitle: true },
+  tabela_livre: { label: "Tabela Livre", kind: "texto", customTitle: true },
+  tabela_livre_data: { label: "Tabela Livre com Data", kind: "livre_data", customTitle: true }
+};
+
+function updateMeta(key, val) {
+  STATE.meta[key] = val;
+  updatePreview();
+  saveData();
+}
+
+function renderAddButtons() {
+  const host = document.getElementById('addButtons');
+  host.innerHTML = '';
+  Object.entries(SECTION_TYPES).forEach(([key, def]) => {
+    const btn = document.createElement('button');
+    btn.textContent = '+ ' + def.label;
+    btn.onclick = () => addSectionOfType(key);
+    host.appendChild(btn);
+  });
+}
+
+function addSectionOfType(typeKey) {
+  const def = SECTION_TYPES[typeKey];
+  let title = def.label;
+  if (def.customTitle) {
+    title = prompt('Nome da tabela:', 'NOVA TABELA') || 'NOVA TABELA';
+  }
+  const sec = { typeKey, title, width: def.defaultWidth || "full", isOpen: true };
+  if (def.kind === 'texto') {
+    sec.texto = "";
+  } else {
+    sec.entries = [];
+  }
+  STATE.sections.push(sec);
+  renderSections(); updatePreview(); saveData();
+}
+
+// Hora em minutos para ordenar ("13:30", "13h30", "1330", "19:30hs"); sem hora vai para o fim do dia
+function minutosDaHora(h) {
+  const m = String(h || '').match(/(\d{1,2})\s*[:hH.]?\s*(\d{2})?/);
+  if (!m) return 24 * 60 + 1;
+  return (+m[1]) * 60 + (+(m[2] || 0));
+}
+function sortStateDates() {
+  STATE.sections.forEach(section => {
+    const def = SECTION_TYPES[section.typeKey];
+    const isDated = def && (def.kind === 'hora' || def.kind === 'col3' || def.kind === 'col4' || def.kind === 'col5' || def.kind === 'livre_data');
+    if (isDated && section.entries && section.entries.length > 0) {
+      section.entries.sort((a, b) => {
+        const dateA = a.data || "9999-12-31";
+        const dateB = b.data || "9999-12-31";
+        return dateA.localeCompare(dateB) || (minutosDaHora(a.hora || a.horario) - minutosDaHora(b.hora || b.horario));
+      });
+    }
+  });
+}
+
+let dragSrcEl = null;
+
+function renderSections() {
+  sortStateDates();
+  const container = document.getElementById('sectionsContainer');
+  container.innerHTML = '';
+  
+  STATE.sections.forEach((sec, sIdx) => {
+    if (typeof sec.isOpen === 'undefined') sec.isOpen = true;
+    const secDiv = document.createElement('div');
+    secDiv.className = sec.isOpen ? 'section open' : 'section';
+    secDiv.draggable = true;
+    secDiv.dataset.index = sIdx;
+
+    secDiv.addEventListener('dragstart', function (e) {
+      dragSrcEl = this;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/html', this.innerHTML);
+      this.style.opacity = '0.4';
+    });
+    secDiv.addEventListener('dragover', function (e) {
+      if (e.preventDefault) e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      return false;
+    });
+    secDiv.addEventListener('dragenter', function () { this.classList.add('over'); });
+    secDiv.addEventListener('dragleave', function () { this.classList.remove('over'); });
+    secDiv.addEventListener('drop', function (e) {
+      if (e.stopPropagation) e.stopPropagation();
+      if (dragSrcEl !== this) {
+        const fromIdx = parseInt(dragSrcEl.dataset.index);
+        const toIdx = parseInt(this.dataset.index);
+        const moved = STATE.sections.splice(fromIdx, 1)[0];
+        STATE.sections.splice(toIdx, 0, moved);
+        renderSections(); updatePreview(); saveData();
+      }
+      return false;
+    });
+    secDiv.addEventListener('dragend', function () {
+      this.style.opacity = '1';
+      document.querySelectorAll('.section').forEach(el => el.classList.remove('over'));
+    });
+    
+    // Cabeçalho da Seção
+    const head = document.createElement('div');
+    head.className = 'section-head';
+    
+    const titleInputs = document.createElement('div');
+    titleInputs.style.display = 'flex'; titleInputs.style.gap = '8px'; titleInputs.style.alignItems = 'center'; titleInputs.style.flex = '1';
+    titleInputs.innerHTML = `<span class="drag-handle" title="Arraste para reordenar"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grip"></use></svg></span><b>${sIdx + 1}.</b>`;
+    
+    const titleInput = document.createElement('input');
+    titleInput.type = 'text'; titleInput.value = sec.title; titleInput.style.fontWeight = 'bold';
+    titleInput.oninput = (e) => { sec.title = e.target.value; updatePreview(); saveData(); };
+    
+    titleInputs.appendChild(titleInput);
+    
+    // Controles Reordenação/Exclusão
+    const controls = document.createElement('div');
+    controls.style.display = 'flex'; controls.style.gap = '4px'; controls.style.alignItems = 'center';
+
+    const toggleBtn = document.createElement('span');
+    toggleBtn.className = 'toggle-chevron';
+    toggleBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg>';
+    toggleBtn.title = 'Mostrar/ocultar tabela';
+    toggleBtn.onclick = () => { sec.isOpen = !sec.isOpen; renderSections(); saveData(); };
+    controls.appendChild(toggleBtn);
+
+    if (sIdx > 0) {
+      const btnUp = document.createElement('button'); btnUp.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-up"></use></svg>'; btnUp.title = 'Mover para cima';
+      btnUp.onclick = () => { const t = STATE.sections[sIdx-1]; STATE.sections[sIdx-1] = STATE.sections[sIdx]; STATE.sections[sIdx] = t; renderSections(); updatePreview(); saveData(); };
+      controls.appendChild(btnUp);
+    }
+    if (sIdx < STATE.sections.length - 1) {
+      const btnDown = document.createElement('button'); btnDown.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-down"></use></svg>'; btnDown.title = 'Mover para baixo';
+      btnDown.onclick = () => { const t = STATE.sections[sIdx+1]; STATE.sections[sIdx+1] = STATE.sections[sIdx]; STATE.sections[sIdx] = t; renderSections(); updatePreview(); saveData(); };
+      controls.appendChild(btnDown);
+    }
+    
+    const rmBtn = document.createElement('button'); rmBtn.className = 'danger'; rmBtn.textContent = 'Excluir Tabela';
+    rmBtn.onclick = () => { if(confirm('Excluir esta tabela?')) { STATE.sections.splice(sIdx, 1); renderSections(); updatePreview(); saveData(); } };
+    controls.appendChild(rmBtn);
+    
+    head.appendChild(titleInputs);
+    head.appendChild(controls);
+    secDiv.appendChild(head);
+    
+    // Corpo da Seção (Linhas)
+    const body = document.createElement('div');
+    body.className = 'section-body';
+
+    const def = SECTION_TYPES[sec.typeKey];
+    const kind = def ? def.kind : 'hora';
+
+    if (kind === 'texto') {
+      const ta = document.createElement('textarea');
+      ta.style.cssText = 'width:100%; min-height:100px; border:1.5px solid var(--line); border-radius:8px; padding:8px; font-size:13px;';
+      ta.value = sec.texto || '';
+      ta.oninput = (e) => { sec.texto = e.target.value; updatePreview(); saveData(); };
+      body.appendChild(ta);
+    } else if (kind === 'livre_data') {
+      if (!sec.entries) sec.entries = [];
+      const list = document.createElement('div');
+      list.className = 'listgroup';
+      if (!sec.entries.length) {
+        list.innerHTML = '<div class="muted" style="padding:6px;">Nenhuma linha adicionada.</div>';
+      }
+      sec.entries.forEach((ent, eIdx) => {
+        const row = document.createElement('div');
+        row.className = 'listitem';
+        const colData = document.createElement('input'); colData.type = 'date'; colData.value = ent.data || ''; colData.style.flex = '0 0 130px';
+        colData.oninput = (e) => { ent.data = e.target.value; updatePreview(); saveData(); };
+        colData.onblur = () => { renderSections(); updatePreview(); saveData(); };
+        const colHora = document.createElement('input'); colHora.type = 'time'; colHora.value = ent.hora || ''; colHora.style.flex = '0 0 90px';
+        colHora.oninput = (e) => { ent.hora = e.target.value; updatePreview(); saveData(); };
+        const colLocal = document.createElement('input'); colLocal.type = 'text'; colLocal.placeholder = 'Local'; colLocal.value = ent.colLocal || '';
+        colLocal.oninput = (e) => { ent.colLocal = e.target.value; updatePreview(); saveData(); };
+        const colB = document.createElement('input'); colB.type = 'text'; colB.placeholder = 'Convocados'; colB.value = ent.colB || '';
+        colB.oninput = (e) => { ent.colB = e.target.value; updatePreview(); saveData(); };
+        const del = document.createElement('button'); del.className = 'danger'; del.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>'; del.title = 'Remover';
+        del.onclick = () => { sec.entries.splice(eIdx, 1); renderSections(); updatePreview(); saveData(); };
+        row.appendChild(colData); row.appendChild(colHora); row.appendChild(colLocal); row.appendChild(colB); row.appendChild(del);
+        list.appendChild(row);
+      });
+      body.appendChild(list);
+
+      const addLivreDataBtn = document.createElement('button'); addLivreDataBtn.textContent = '+ Adicionar Linha'; addLivreDataBtn.style.marginTop = '8px';
+      addLivreDataBtn.onclick = () => { sec.entries.push({ data: '', hora: '', colLocal: '', colB: '' }); renderSections(); updatePreview(); saveData(); };
+      body.appendChild(addLivreDataBtn);
+    } else if (kind === 'col3' || kind === 'col4' || kind === 'col5') {
+      if (!sec.entries) sec.entries = [];
+      const fields = kind === 'col3'
+        ? [
+            { label: 'Data', key: 'data', type: 'date', pl: '' },
+            { label: 'Localidade', key: 'local', type: 'text', pl: 'Ex: TAPEJARA' },
+            { label: 'Atende', key: 'atende', type: 'text', pl: '' }
+          ]
+        : kind === 'col4'
+        ? [
+            { label: 'Data', key: 'data', type: 'date', pl: '' },
+            { label: 'Localidade', key: 'local', type: 'text', pl: 'Ex: TAPEJARA' },
+            { label: 'Coluna 3', key: 'col3', type: 'text', pl: '' },
+            { label: 'Coluna 4', key: 'col4', type: 'text', pl: '' }
+          ]
+        : [
+            { label: 'Data', key: 'data', type: 'date', pl: '' },
+            { label: 'Hora (Ex: 19:30)', key: 'hora', type: 'time', pl: '19:30' },
+            { label: 'Localidade', key: 'local', type: 'text', pl: 'Ex: TAPEJARA' },
+            { label: 'Coluna 3', key: 'col3', type: 'text', pl: '' },
+            { label: 'Coluna 4', key: 'col4', type: 'text', pl: '' }
+          ];
+      const gridCols = kind === 'col3' ? '1fr 2fr 2fr' : kind === 'col4' ? '1fr 2fr 2fr 2fr' : '1fr 1fr 2fr 2fr 2fr';
+
+      sec.entries.forEach((ent, eIdx) => {
+        const eDiv = document.createElement('div');
+        eDiv.className = 'entry';
+
+        const rmEnt = document.createElement('button'); rmEnt.className = 'remove-btn'; rmEnt.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>Remover linha';
+        rmEnt.onclick = () => { sec.entries.splice(eIdx, 1); renderSections(); updatePreview(); saveData(); };
+        eDiv.appendChild(rmEnt);
+
+        const grid = document.createElement('div');
+        grid.className = 'row-grid'; grid.style.gridTemplateColumns = gridCols; grid.style.marginTop = '12px'; grid.style.marginBottom = '0';
+
+        fields.forEach(f => {
+          const fDiv = document.createElement('div');
+          fDiv.innerHTML = `<label>${f.label}</label>`;
+          const input = document.createElement('input');
+          input.type = f.type; input.value = ent[f.key] || ''; input.placeholder = f.pl;
+          input.oninput = (e) => {
+            ent[f.key] = e.target.value;
+            updatePreview();
+            saveData();
+          };
+          if (f.key === 'data') {
+            input.onblur = () => { renderSections(); updatePreview(); saveData(); };
+          }
+          fDiv.appendChild(input);
+          grid.appendChild(fDiv);
+        });
+
+        eDiv.appendChild(grid);
+        body.appendChild(eDiv);
+      });
+
+      const addColBtn = document.createElement('button'); addColBtn.textContent = '+ Adicionar Linha';
+      addColBtn.onclick = () => {
+        sec.entries.push(
+          kind === 'col3' ? { data: '', local: '', atende: '' } :
+          kind === 'col4' ? { data: '', local: '', col3: '', col4: '' } :
+          { data: '', hora: '', local: '', col3: '', col4: '' }
+        );
+        renderSections(); updatePreview(); saveData();
+      };
+      body.appendChild(addColBtn);
+    } else {
+      // kind === 'hora'
+      if (!sec.entries) sec.entries = [];
+      sec.entries.forEach((ent, eIdx) => {
+        const eDiv = document.createElement('div');
+        eDiv.className = 'entry';
+
+        const rmEnt = document.createElement('button'); rmEnt.className = 'remove-btn'; rmEnt.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>Remover linha';
+        rmEnt.onclick = () => { sec.entries.splice(eIdx, 1); renderSections(); updatePreview(); saveData(); };
+        eDiv.appendChild(rmEnt);
+
+        const grid = document.createElement('div');
+        grid.className = 'row-grid'; grid.style.gridTemplateColumns = '1fr 1fr 2fr 2fr'; grid.style.marginTop = '12px'; grid.style.marginBottom = '0';
+
+        const fields = [
+          { label: 'Data', key: 'data', type: 'date', pl: '' },
+          { label: 'Hora (Ex: 19:30)', key: 'hora', type: 'time', pl: '19:30' },
+          { label: 'Localidade', key: 'local', type: 'text', pl: 'Ex: TAPEJARA' },
+          { label: 'Atende (Opcional)', key: 'atende', type: 'text', pl: 'Se vazio a coluna some' }
+        ];
+
+        fields.forEach(f => {
+          const fDiv = document.createElement('div');
+          fDiv.innerHTML = `<label>${f.label}</label>`;
+          const input = document.createElement('input');
+          input.type = f.type; input.value = ent[f.key] || ''; input.placeholder = f.pl;
+          input.oninput = (e) => {
+            ent[f.key] = e.target.value;
+            updatePreview();
+            saveData();
+          };
+          if (f.key === 'data') {
+            input.onblur = () => { renderSections(); updatePreview(); saveData(); };
+          }
+          fDiv.appendChild(input);
+          grid.appendChild(fDiv);
+        });
+
+        eDiv.appendChild(grid);
+        body.appendChild(eDiv);
+      });
+
+      const addEntBtn = document.createElement('button'); addEntBtn.textContent = '+ Adicionar Linha';
+      addEntBtn.onclick = () => { sec.entries.push({ data: '', hora: '', local: '', atende: '' }); renderSections(); updatePreview(); saveData(); };
+      body.appendChild(addEntBtn);
+    }
+
+    secDiv.appendChild(body);
+    container.appendChild(secDiv);
+  });
+}
+
+/* ================= GERADOR DO PDF ================= */
+function getWeekdayAbbr(dStr) {
+  if(!dStr) return '';
+  const parts = dStr.split('-');
+  if(parts.length !== 3) return '';
+  const date = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
+  const days = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  return days[date.getUTCDay()] || '';
+}
+
+function fmtDate(d){
+  if(!d) return '-';
+  const [y,m,day] = d.split('-');
+  return y ? `${day}/${m}` : d;
+}
+
+function fmtDateFull(d){
+  if(!d) return '';
+  const parts = d.split('-');
+  if(parts.length !== 3) return d;
+  const [y,m,day] = parts;
+  return `${day}/${m}/${y}`;
+}
+
+const MESES_EXTENSO = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function fmtDataExtenso(d){
+  if(!d) return '';
+  const parts = d.split('-');
+  if(parts.length !== 3) return d;
+  const [y,m,day] = parts;
+  const mes = MESES_EXTENSO[parseInt(m,10) - 1] || m;
+  return `${parseInt(day,10)} de ${mes} de ${y}`;
+}
+
+function escapeHTML(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function buildDocumentHTML() {
+  const m = STATE.meta;
+  sortStateDates();
+
+  let bodyHtml = `<div class="sections-container">`;
+
+  STATE.sections.forEach(sec => {
+    const def = SECTION_TYPES[sec.typeKey];
+    const kind = def ? def.kind : 'hora';
+
+    if (kind === 'texto') {
+      if (!sec.texto || sec.texto.trim() === '') return;
+      bodyHtml += `<div class="irmandade-box">
+        <div class="irmandade-titulo">${escapeHTML(sec.title).toUpperCase()}</div>
+        <div class="irmandade-texto">${escapeHTML(sec.texto).replace(/\n/g, '<br>')}</div>
+      </div>`;
+      return;
+    }
+
+    if (kind === 'livre_data') {
+      const entries = sec.entries || [];
+      bodyHtml += `<div class="table-wrapper col-full" style="width:100%;"><table><thead>`;
+      bodyHtml += `<tr><th class="table-title">${escapeHTML(sec.title).toUpperCase()}</th></tr>`;
+      bodyHtml += `</thead><tbody>`;
+      if (entries.length === 0) {
+        bodyHtml += `<tr><td style="padding:10px; color:#666;">(Nenhuma linha adicionada)</td></tr>`;
+      }
+      entries.forEach(c => {
+        const dataHora = [fmtDate(c.data), escapeHTML(c.hora)].filter(v => v && v !== '-').join(' ');
+        bodyHtml += `<tr><td style="text-align:left;">`;
+        bodyHtml += `<div><span style="text-decoration:underline;">${dataHora}</span>${c.colLocal && c.colLocal.trim() !== '' ? ' - ' + escapeHTML(c.colLocal) : ''}</div>`;
+        if (c.colB && c.colB.trim() !== '') {
+          bodyHtml += `<div><span style="font-weight:bold;">CONVOCADOS: </span><span style="font-weight:normal;">${escapeHTML(c.colB)}</span></div>`;
+        }
+        bodyHtml += `</td></tr>`;
+      });
+      bodyHtml += `</tbody></table></div>`;
+      return;
+    }
+
+    if (kind === 'col3' || kind === 'col4' || kind === 'col5') {
+      const entries = sec.entries || [];
+      const colCount = kind === 'col3' ? 3 : kind === 'col4' ? 4 : 5;
+
+      bodyHtml += `<div class="table-wrapper col-full" style="width:100%;"><table><thead>`;
+      bodyHtml += `<tr><th colspan="${colCount}" class="table-title">${escapeHTML(sec.title).toUpperCase()}</th></tr>`;
+      bodyHtml += `</thead><tbody>`;
+
+      if (entries.length === 0) {
+        bodyHtml += `<tr><td colspan="${colCount}" style="padding:10px; color:#666;">(Nenhuma linha adicionada)</td></tr>`;
+      }
+
+      entries.forEach(e => {
+        bodyHtml += `<tr>`;
+        bodyHtml += `<td style="white-space: nowrap;">${fmtDate(e.data)}</td>`;
+        if (kind === 'col5') {
+          bodyHtml += `<td style="width: 41px; max-width:41px; white-space: nowrap;">${escapeHTML(e.hora)}</td>`;
+        }
+        bodyHtml += `<td style="white-space: nowrap;">${escapeHTML(e.local)}</td>`;
+        if (kind === 'col3') {
+          bodyHtml += `<td>${escapeHTML(e.atende)}</td>`;
+        } else {
+          bodyHtml += `<td>${escapeHTML(e.col3)}</td>`;
+          bodyHtml += `<td>${escapeHTML(e.col4)}</td>`;
+        }
+        bodyHtml += `</tr>`;
+      });
+
+      bodyHtml += `</tbody></table></div>`;
+      return;
+    }
+
+    // kind === 'hora'
+    const entries = sec.entries || [];
+    const hasAtende = entries.some(e => e.atende && e.atende.trim() !== '');
+
+    bodyHtml += `<div class="table-wrapper col-full" style="width: 100%;">`;
+    bodyHtml += `<table><thead>`;
+
+    const colSpan = hasAtende ? 4 : 3;
+    bodyHtml += `<tr><th colspan="${colSpan}" class="table-title">${escapeHTML(sec.title).toUpperCase()}</th></tr>`;
+
+    bodyHtml += `</thead><tbody>`;
+
+    if(entries.length === 0) {
+      bodyHtml += `<tr><td colspan="${colSpan}" style="padding:10px; color:#666;">(Nenhuma linha adicionada)</td></tr>`;
+    }
+
+    entries.forEach(e => {
+      bodyHtml += `<tr>`;
+
+      bodyHtml += `<td style="width: 41px; max-width:41px; white-space: nowrap;">${fmtDate(e.data)}</td>`;
+      bodyHtml += `<td style="width: 41px; max-width:41px; white-space: nowrap;">${escapeHTML(e.hora)}</td>`;
+
+      bodyHtml += `<td style="white-space: nowrap;">${escapeHTML(e.local)}</td>`;
+
+      if(hasAtende) {
+        bodyHtml += `<td>${escapeHTML(e.atende)}</td>`;
+      }
+      bodyHtml += `</tr>`;
+    });
+
+    bodyHtml += `</tbody></table></div>`;
+  });
+
+  bodyHtml += `</div>`; // Fim sections-container
+
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escapeHTML(m.titulo)}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght=400;700&display=swap');
+    
+    @page { size: auto; margin: 0; }
+    html, body { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body { 
+      font-family: 'Roboto', Arial, sans-serif; 
+      color: #000; font-size: 11px;
+      width: 210mm;
+      
+      margin: 0 auto;
+    }
+    .page-border {
+      position: absolute;
+      inset: 0;
+      
+      margin: 5mm;
+      border: 1px solid #262626;
+      pointer-events: none;
+      box-sizing: border-box;
+    }
+    /* Moldura que corresponde exatamente à área de impressão (margem de 5mm da folha).
+       Usa position:absolute presa ao próprio bloco de conteúdo (em vez de fixed),
+       para nunca sumir na impressão/PDF, mesmo se a página crescer. */
+    .list-wrapper {
+    position: relative;
+    height: 285mm;
+    min-height: 285mm;
+    padding: 5mm;
+    overflow: hidden;
+}
+
+    
+    
+    .doc-header { position: relative; text-align: center;  }
+    .logo-img { position: absolute; left: 5px ; width: 130px; height: auto; }
+    .doc-header .org { font-weight: bold; font-size: 15px;  margin-top: 6px;}
+    .doc-header .ttl { font-weight:bold; font-size:13px; margin-top:2px; }
+    .doc-header .subttl { font-weight:bold; font-size:13px; margin-top:2px; }
+    .divider { border-bottom: 1px solid #262626; margin: 4px 0 8px 0; }
+    
+    .fixed-footer-left { position: absolute; bottom: 6mm; left: 6mm; font-size: 10px; font-weight: bold; }
+
+    .irmandade-box { border: 1px solid #262626; padding: 10px 14px; margin: 10px 4px; }
+    .irmandade-titulo { text-align: center; font-weight: bold; font-size: 11px; margin-bottom: 8px; }
+    .irmandade-texto { font-size: 10.5px; text-align: justify; line-height: 1.4; }
+
+    /* Duas colunas automáticas, igual a Ubiratá: o conteúdo flui sozinho,
+       nunca uma tabela ocupa a folha inteira.
+       Posicionamento absoluto com altura fixa (em vez de flex:1) evita um bug
+       de impressão em que o navegador, ao calcular a altura via flexbox,
+       às vezes empurra todo o conteúdo para uma 2ª página em branco. */
+    .sections-container {
+    position: absolute;
+    top: 21.5mm;
+    left: 5mm;
+    right: 5mm;
+    bottom: 15mm;
+
+    column-count: 2;
+    column-gap: 2mm;
+    column-fill: auto;
+    overflow: hidden;
+}
+
+    /* Espaçamento original entre as tabelas (igual ao PDF) */
+    .table-wrapper { margin-bottom: 8px; break-inside: avoid; page-break-inside: avoid; }
+    
+    /* Grade completa e bordas idênticas ao modelo da CCB */
+    table { width: 100%; border-collapse: collapse; border: 1px solid #262626; }
+
+    th, td { 
+      border: 1px solid #262626; 
+      text-align: center; 
+      vertical-align: middle; 
+    }
+
+    th { font-weight: bold; }
+    td { font-weight: normal; font-size: 12px; }
+    
+    th.table-title { background: #e0e0e0 !important; font-size: 12px; text-align: center; }
+    th.col-header { background: #fff !important; font-size: 10px; }
+
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+  </style></head>
+  <body>
+    <div class="list-wrapper">
+      <div class="page-border"></div>
+      <div class="doc-header">
+        <div class="org">CONGREGAÇÃO CRISTÃ NO BRASIL</div>
+        <div class="ttl">${escapeHTML(m.titulo)}</div>
+        <div class="subttl">${escapeHTML(m.subtitulo)}${m.periodo ? ' – ' + escapeHTML(m.periodo) : ''}</div>
+      </div>
+      <div class="divider"></div>
+      
+      ${bodyHtml}
+      
+      <div class="fixed-footer-left">${escapeHTML(m.rodape || '')}</div>
+    </div>
+  </body></html>`;
+}
+
+/* ================= ENGINE DA PREVIEW ================= */
+function updatePreview() {
+  const html = buildDocumentHTML();
+  const frame = document.getElementById('previewFrame');
+  const doc = frame.contentDocument;
+  
+  if (doc && doc.body && doc.body.innerHTML.trim() !== "") {
+    const parser = new DOMParser();
+    const newDoc = parser.parseFromString(html, 'text/html');
+    
+    doc.title = newDoc.title;
+    
+    // CORREÇÃO CRUCIAL: Atualiza as regras de estilo (como o tamanho 10.5 da fonte) no <head>
+    if (doc.head && newDoc.head) {
+      doc.head.innerHTML = newDoc.head.innerHTML;
+    }
+    
+    // Atualiza o conteúdo das tabelas e textos no <body>
+    if (window.atualizarSemPiscar) atualizarSemPiscar(doc.body, newDoc.body);
+    else doc.body.innerHTML = newDoc.body.innerHTML;
+    
+    scalePreview();
+  } else {
+    // Executado apenas na primeira vez que a página carrega
+    frame.srcdoc = html;
+    setTimeout(scalePreview, 100);
+  }
+}
+
+function scalePreview() {
+  const wrapper = document.getElementById('previewScaleWrapper');
+  const sizer = document.getElementById('iframeSizer');
+  const iframe = document.getElementById('previewFrame');
+  if (!wrapper || !sizer || !iframe) return;
+  
+  iframe.style.transform = 'scale(1)'; 
+  const scale = Math.min(1, wrapper.clientWidth / 794);
+  iframe.style.transform = `scale(${scale})`;
+  sizer.style.height = `${iframe.contentWindow.document.body.scrollHeight * scale}px`;
+}
+
+/* ================= FUNÇÕES DE APOIO ================= */
+function gerarPDF() {
+  const html = buildDocumentHTML();
+  const w = window.open('', '_blank');
+  w.document.open(); w.document.write(html); w.document.close();
+  setTimeout(() => { w.focus(); w.print(); }, 400);
+}
+
+function saveData() { localStorage.setItem('ccb_lista_goioere_state', JSON.stringify(STATE)); }
+function loadData() {
+  try {
+    const raw = localStorage.getItem('ccb_lista_goioere_state');
+    if(raw) STATE = JSON.parse(raw);
+  } catch(e) {}
+  sortStateDates();
+}
+
+function saveState() { saveData(); }
+
+function loadStateFromJSON(text) {
+  try { STATE = JSON.parse(text); init(); return true; } catch(e) { alert('Arquivo inválido.'); return false; }
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(STATE, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'lista_ccb_goioere.json'; a.click();
+}
+
+function importJSON(ev) {
+  const file = ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { loadStateFromJSON(reader.result); };
+  reader.readAsText(file);
+}
+
+function resetAll() {
+  STATE = {
+    meta: {
+      titulo: "ADM - GOIOERÊ – PR",
+      subtitulo: "Lista de Serviços da Obra de Deus",
+      periodo: "",
+      rodape: ""
+    },
+    sections: []
+  };
+  init(); saveData();
+}
+
+function init() {
+  document.getElementById('meta_titulo').value = STATE.meta.titulo || '';
+  document.getElementById('meta_subtitulo').value = STATE.meta.subtitulo || '';
+  document.getElementById('meta_periodo').value = STATE.meta.periodo || '';
+  document.getElementById('meta_rodape').value = STATE.meta.rodape || '';
+  renderAddButtons();
+  renderSections();
+  updatePreview();
+}
+
+window.onload = () => {
+  loadData();
+  init();
+  window.addEventListener('resize', scalePreview);
+  setTimeout(scalePreview, 300);
+};
+</script>
+<script src="/assets/editor.js"></script>
+<script>
+/* Salvar / carregar na nuvem: lógica em /assets/editor.js */
+Nuvem.configurar({
+  regiao: 'goioere',
+  tipo: 'lista',
+  sugerirNome: function () { return 'goioere_' + new Date().toISOString().slice(0, 10); },
+  conteudo: function () { saveState(); return JSON.stringify(STATE, null, 2); },
+  aplicar: function (texto) { return loadStateFromJSON(texto); }
+});
+</script>
+</body>
+</html>

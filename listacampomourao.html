@@ -1,0 +1,3093 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script>
+(function () {
+  /* Se o login guardado neste aparelho ainda vale, mostra a página na hora e confere no servidor em paralelo
+     (antes a tela ficava em branco esperando o servidor, e sem internet mandava para o login). */
+  var __ok = (function () { try { var p = JSON.parse(atob((localStorage.getItem('session_token') || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))); if (p && p.exp > Date.now() + 60000 && (p.role === 'admin' || (p.lists || []).indexOf('campomourao') >= 0)) { window.__SESSAO_PREVIA = { ok: true, role: p.role === 'admin' ? 'admin' : 'padrao', lists: p.lists || [] }; return true; } } catch (e) {} return false; })();
+  document.documentElement.style.visibility = __ok ? 'visible' : 'hidden';
+  var token = localStorage.getItem('session_token');
+  if (!token) { window.location.replace('/login.html'); return; }
+  fetch('/api/verify-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: token, list: 'campomourao' })
+  }).then(function (r) { if (__ok && !r.ok && r.status !== 401 && r.status !== 403) throw new Error('servidor'); return r.json(); }).then(function (data) {
+    if (data && data.ok) {
+      document.documentElement.style.visibility = 'visible';
+      var lists = Array.isArray(data.lists) ? data.lists : [];
+      function montarBarraTopo() {
+        var bar = document.createElement('div');
+        bar.style.cssText = 'position:absolute; top:12px; right:12px; z-index:99999; display:flex; gap:8px;';
+
+        if (data.role === 'admin' || lists.length > 1) {
+          var backBtn = document.createElement('a');
+          backBtn.href = data.role === 'admin' ? '/admin-listas.html' : '/minhas-listas.html';
+          backBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg>Voltar'; backBtn.className = 'topnav-btn';
+          backBtn.style.cssText = 'background:#fff; color:#1b2a41; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; border:1.5px solid #e4dcc9; box-shadow:0 4px 10px -4px rgba(27,42,65,.3);';
+          bar.appendChild(backBtn);
+        }
+
+        var sairBtn = document.createElement('a');
+        sairBtn.href = '#';
+        sairBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg>Sair'; sairBtn.className = 'topnav-btn';
+        sairBtn.style.cssText = 'background:linear-gradient(180deg,#2c3f5c,#1b2a41); color:#fdfbf6; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; box-shadow:0 6px 16px -6px rgba(27,42,65,.5);';
+        sairBtn.onclick = function (e) {
+          e.preventDefault();
+          localStorage.removeItem('session_token');
+          window.location.href = '/login.html';
+        };
+        bar.appendChild(sairBtn);
+
+        document.body.appendChild(bar);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', montarBarraTopo);
+      } else {
+        montarBarraTopo();
+      }
+    } else {
+      localStorage.removeItem('session_token');
+      window.location.replace('/login.html');
+    }
+  }).catch(function () { if (!__ok) window.location.replace('/login.html'); });
+})();
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>LISTA CAMPO MOURÃO</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+
+<style>
+  :root{
+    --primary:#1b2a41; --primary-2:#2c3f5c; --brass:#a97d3d; --brass-lt:#c99a55; --accent:#b04b3c; --bg:#f5f1e8; --line:#e4dcc9;
+  }
+  *{box-sizing:border-box; font-family: 'Inter', Arial, Helvetica, sans-serif;}
+  select{border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; font-size:13px; width:100%;}
+  body{margin:0; background:var(--bg); color:#24304a;}
+  header{background:linear-gradient(180deg, var(--primary-2), var(--primary)); color:#fdfbf6; padding:16px 22px; box-shadow:0 2px 12px rgba(27,42,65,.15);}
+  header h1{margin:0; font-size:19px; font-family:'Fraunces', Georgia, serif; font-weight:600; letter-spacing:.01em;}
+  header p{margin:3px 0 0; font-size:12px; opacity:.85;}
+  .wrap{display:flex; gap:16px; padding:16px; align-items:flex-start;}
+  .panel{background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; flex:1; min-width:320px; box-shadow:0 1px 2px rgba(27,42,65,.04), 0 10px 30px -14px rgba(27,42,65,.18);}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;}
+  button{cursor:pointer; font-weight:600; border:1.5px solid var(--line); background:#fff; color:var(--primary); padding:8px 13px; border-radius:9px; font-size:13px; transition:.15s;}
+  button:hover{border-color:var(--brass-lt); box-shadow:0 3px 10px -4px rgba(27,42,65,.25); transform:translateY(-1px);}
+  button:active{transform:translateY(0);}
+  button.danger{background:#fff; color:var(--accent); border-color:var(--accent);}
+  button.small{padding:4px 8px; font-size:12px;}
+  button.primary-action{background:linear-gradient(180deg, var(--brass-lt), var(--brass)); color:#fff; border-color:var(--brass);}
+  button.primary-action:hover{box-shadow:0 4px 12px -3px rgba(169,125,61,.5);}
+  input[type=text], input[type=date], input[type=time]{
+    border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; font-size:14px; width:100%;
+  }
+  textarea.field-textarea{
+    border:1.5px solid var(--line); border-radius:8px; padding:8px; font-size:14px; width:100%;
+    resize:vertical; min-height:64px; line-height:1.4; font-family:inherit;
+  }
+  textarea.field-textarea:focus{ outline:none; border-color:var(--brass); box-shadow:0 0 0 3px rgba(169,125,61,.15); }
+  input:focus, select:focus{ outline:none; border-color:var(--brass); box-shadow:0 0 0 3px rgba(169,125,61,.15); }
+  label{font-size:13px; font-weight:700; color:var(--primary-2); display:block; margin-bottom:2px;}
+  .field{margin-bottom:8px;}
+  .row-grid{display:grid; gap:8px; grid-template-columns:repeat(3,1fr);}
+  .section{border:1px solid var(--line); border-radius:12px; margin-bottom:14px; overflow:hidden; transition: box-shadow .2s, border-color .2s; box-shadow:0 1px 2px rgba(27,42,65,.03);}
+  .section:hover{border-color:var(--brass-lt);}
+  .section.over { border: 2px dashed var(--brass); opacity: 0.7; }
+  .section-head{display:flex; justify-content:space-between; align-items:center; padding:11px 14px; background:linear-gradient(180deg,#f8f4e9,#f2ecdc); cursor:pointer; user-select:none; transition:background .15s;}
+  .section-head:hover{background:linear-gradient(180deg,#f4eeda,#eee5cc);}
+  .section-head h3{margin:0; font-size:14px; color:var(--primary);}
+  .section-caret{display:inline-block; margin-right:8px; font-size:12px; color:var(--brass); transition:transform .18s; transform:rotate(0deg);}
+  .section.open .section-caret{transform:rotate(90deg);}
+  .section-body{padding:14px; display:none; animation:fadeIn .15s ease;}
+  .section.open .section-body{display:block;}
+  .ev-pagina-opc{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin:0 0 12px;border:1px solid #e3dccb;border-radius:8px;background:#faf6ec;cursor:pointer}
+  .ev-pagina-opc input{margin-top:2px;flex:none}
+  .ev-pagina-opc span{display:flex;flex-direction:column;gap:2px;font-size:14px}
+  .ev-pagina-opc small{color:#7a7466;font-size:12.5px}
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(-4px);} to{opacity:1; transform:translateY(0);} }
+  .drag-handle { cursor:grab; font-size:18px; color:#9a9284; padding-right:8px; user-select:none; }
+  .drag-handle:active { cursor:grabbing; }
+
+  .entry{border:1px solid var(--line); border-radius:10px; margin-bottom:10px; background:#fdfcf8; overflow:hidden; transition:box-shadow .15s, border-color .15s;}
+  .entry.open{border-color:var(--brass-lt);}
+  .entry:hover{box-shadow:0 2px 10px -4px rgba(27,42,65,.15);}
+  .entry-head{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 10px; cursor:pointer; background:#f3efe1; user-select:none;}
+  .entry-head:hover{background:#ede6d1;}
+  .entry-head-left{display:flex; align-items:center; gap:9px; min-width:0; flex:1;}
+  .entry-caret{display:inline-block; font-size:11px; color:var(--brass); transition:transform .15s; flex-shrink:0;}
+  .entry.open .entry-caret{transform:rotate(90deg);}
+  .entry-summary-date{font-weight:700; color:#fdfbf6; font-size:12px; white-space:nowrap; flex-shrink:0; background:var(--primary-2); padding:3px 9px; border-radius:6px; letter-spacing:.02em;}
+  .entry-summary-text{font-size:13px; color:#3c3628; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+  .entry-summary-text.empty{color:#a39c8a; font-style:italic;}
+  .entry-head-actions{display:flex; gap:6px; flex-shrink:0;}
+  .entry-body{padding:12px; display:none;}
+  .entry.open .entry-body{display:block; animation:fadeIn .15s ease;}
+  .city-group-header{
+    margin:14px 0 8px; padding:7px 12px;
+    background:var(--primary); color:#fdfbf6;
+    font-size:12.5px; font-weight:800; letter-spacing:.05em;
+    border-radius:7px;
+  }
+  .city-group-header:first-child{ margin-top:2px; }
+  .listgroup{border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; margin-top:4px;}
+  .listitem{display:flex; gap:6px; margin-bottom:6px; align-items:center;}
+  .listitem input[type=text]{flex:1;}
+  .add-section-types{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; padding:10px; background:#f8f6ef; border:1px dashed var(--line); border-radius:10px;}
+  .add-section-types button{font-size:12px; background:#fff;}
+  .muted{color:#7a7263; font-size:12px;}
+  
+  #previewHost{
+    flex:1.4; 
+    min-width:420px;
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    display: flex;
+    flex-direction: column;
+  }
+  #previewScaleWrapper {
+    width: 100%;
+    flex: 1; 
+    overflow-y: auto; 
+    overflow-x: hidden;
+    overscroll-behavior: contain; 
+    background: #525659;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: inset 0 0 12px rgba(0,0,0,0.3);
+    padding: 10px 0; 
+  }
+  
+  #previewScaleWrapper::-webkit-scrollbar { width: 8px; }
+  #previewScaleWrapper::-webkit-scrollbar-track { background: #525659; border-radius: 8px; }
+  #previewScaleWrapper::-webkit-scrollbar-thumb { background: #888; border-radius: 8px; }
+  #previewScaleWrapper::-webkit-scrollbar-thumb:hover { background: #aaa; }
+
+  #iframeSizer {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #previewFrame{
+    width: 210mm; 
+    height: 297mm; 
+    border: none; 
+    background: #fff;
+    transform-origin: top center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    display: block;
+    flex-shrink: 0;
+  }
+  
+  .note{background:#fbf1dc; border:1px solid #e5c675; padding:8px 10px; border-radius:8px; font-size:12px; margin-bottom:10px;}
+  .avisos-box textarea{width:100%; min-height:120px; border:1.5px solid var(--line); border-radius:8px; padding:8px; font-size:13px;}
+
+  .mobile-preview-close{ display:none; }
+  .mobile-preview-fab{
+    display:none;
+    position:fixed; right:18px; bottom:18px; z-index:99996;
+    align-items:center; gap:8px;
+    background:linear-gradient(180deg, var(--brass-lt), var(--brass)); color:#fff;
+    border:none; border-radius:999px; padding:14px 20px; font-size:14px; font-weight:700;
+    box-shadow:0 10px 24px -6px rgba(27,42,65,.5), 0 2px 6px rgba(0,0,0,.15);
+    animation:fabPulse 2.4s ease-in-out infinite;
+  }
+  .mobile-preview-fab:hover{ transform:translateY(-2px); }
+  @keyframes fabPulse{
+    0%, 100% { box-shadow:0 10px 24px -6px rgba(27,42,65,.5), 0 0 0 0 rgba(169,125,61,.45); }
+    50% { box-shadow:0 10px 24px -6px rgba(27,42,65,.5), 0 0 0 10px rgba(169,125,61,0); }
+  }
+  .swipe-hint{ display:none; }
+
+  @media (max-width:980px){
+    .wrap{flex-direction:column; padding:10px;}
+    #previewHost{ display:none; position:static; max-height:none; }
+    #previewHost.mobile-open{
+      display:flex !important; flex-direction:column;
+      position:fixed; inset:0; z-index:99997; margin:0; border-radius:0; border:none;
+      width:100vw; height:100vh; max-height:100vh; padding:12px; box-shadow:none;
+    }
+    #previewHost.mobile-open #previewScaleWrapper{ flex:1; }
+    .mobile-preview-close{
+      display:inline-flex; align-items:center; gap:4px;
+      background:var(--primary); color:#fdfbf6; border:none; border-radius:8px;
+      padding:7px 12px; font-size:13px; font-weight:700;
+    }
+    .mobile-preview-fab{ display:flex; padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
+    body.mobile-preview-active{ overflow:hidden; }
+    .swipe-hint{
+      display:block; text-align:center; color:#8a8371; font-size:12px; padding-top:8px; opacity:.9;
+    }
+
+    /* ---- área de edição maior e mais fácil de tocar no celular ---- */
+    header{ padding:14px 16px; }
+    header h1{ font-size:16px; }
+    header p{ font-size:12.5px; }
+
+    #formPanel{ padding:14px 12px; min-width:0; }
+
+    label{ font-size:15px; margin-bottom:5px; }
+
+    input[type=text], input[type=date], input[type=time], select{
+      font-size:16.5px; padding:13px 12px; min-height:48px; border-radius:10px;
+    }
+    textarea.field-textarea{ font-size:16.5px; padding:12px; min-height:110px; border-radius:10px; }
+
+    .row-grid{ grid-template-columns:1fr !important; gap:12px; }
+    .field{ margin-bottom:4px; }
+
+    button{ font-size:15px; padding:13px 16px; min-height:48px; border-radius:11px; }
+    button.small{ font-size:14px; padding:9px 13px; min-height:40px; }
+
+    .toolbar{ gap:10px; }
+    .toolbar button{ flex:1 1 calc(50% - 10px); }
+
+    .add-section-types{ padding:12px; gap:8px; }
+    .add-section-types button{ font-size:13.5px; padding:11px 14px; min-height:42px; flex:1 1 calc(50% - 8px); }
+
+    .section-head{ padding:14px; }
+    .section-head h3{ font-size:16px; }
+    .section-caret{ font-size:14px; }
+
+    .entry{ margin-bottom:12px; }
+    .entry-head{
+      display:grid;
+      grid-template-columns:auto 1fr auto;
+      grid-template-areas: "plate plate plate" "caret text actions";
+      align-items:center;
+      row-gap:7px; column-gap:8px;
+      padding:12px;
+      cursor:pointer;
+    }
+    .entry-head-left{ display:contents; }
+    .entry-summary-date{
+      grid-area:plate;
+      justify-self:start;
+      width:auto;
+      margin:0;
+      box-sizing:border-box;
+      text-align:left;
+      font-size:12.5px; font-weight:800; letter-spacing:.03em;
+      padding:5px 11px;
+      border-radius:7px;
+      background:var(--primary);
+    }
+    .entry-caret{ grid-area:caret; }
+    .entry-summary-text{ grid-area:text; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .entry-head-actions{ grid-area:actions; }
+    .entry-head-actions button{ min-height:40px; }
+    .entry-body{ padding:14px 12px; }
+
+    .listitem{ gap:8px; margin-bottom:9px; }
+    .listitem input[type=text]{ min-height:46px; }
+    .listitem input[data-f="code"]{ max-width:110px !important; }
+    .listitem input[type=checkbox]{ width:22px !important; height:22px !important; }
+    .listitem button{ min-height:40px; min-width:40px; padding:8px; }
+  }
+  @media (max-width:480px){
+    .toolbar button{ flex:1 1 100%; }
+    .add-section-types button{ flex:1 1 100%; }
+    .wrap{ padding:6px; }
+    #formPanel{ padding:12px 8px; }
+    .section-body{ padding:10px 8px; }
+    .entry-body{ padding:12px 8px; }
+    .entry-head{ padding:10px 8px; }
+    header{ padding:12px; }
+    header h1{ font-size:15px; }
+  }
+  @media (min-width:981px){
+    .mobile-preview-fab{ display:none !important; }
+  }
+</style>
+<link rel="stylesheet" href="/assets/ui.css">
+<link rel="stylesheet" href="/assets/editor.css">
+<style id="ed-lista">
+/* ===== Tela de edição da lista (só tela; nada aqui vale para a pré-visualização ou o PDF) ===== */
+@media screen{
+  .wrap{gap:18px; padding:18px}
+  #formPanel{flex:1.15; min-width:0; padding:0; overflow:visible}
+  #previewHost{flex:1; min-width:400px}
+  /* sem prévia: o editor ocupa a tela toda */
+  .wrap.sem-prev #previewHost{display:none}
+  .wrap.sem-prev #formPanel{max-width:1280px; margin:0 auto}
+
+  /* barra de cima (abas + ações), sempre à mão */
+  .topo-ed{position:sticky; top:0; z-index:30; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    padding:10px 12px; background:#faf6ec; border-bottom:1px solid #ebe3cf; border-radius:16px 16px 0 0}
+  .abas{display:flex; gap:4px; background:#ece6d6; padding:4px; border-radius:10px}
+  #formPanel .abas button{display:inline-flex; align-items:center; gap:7px; border:none; background:transparent; padding:8px 14px; font-size:14px; color:#6d6652; border-radius:8px; box-shadow:none; transform:none}
+  #formPanel .abas button.on{background:#fff; color:var(--primary); box-shadow:0 1px 3px rgba(27,42,65,.18)}
+  .abas svg.ic,.acoes-ed svg.ic,.resumo-lista svg.ic{width:16px; height:16px}
+  .acoes-ed{display:flex; align-items:center; gap:8px}
+  .acoes-ed>button,.menu>button,.resumo-lista>button{display:inline-flex; align-items:center; gap:7px; font-size:13.5px; padding:8px 12px}
+  .ic-btn{padding:8px 10px!important}
+  .salvo{display:inline-flex; align-items:center; gap:5px; font-size:12.5px; color:#3d7a57; font-weight:600; padding:0 2px}
+  .salvo svg.ic{width:15px; height:15px}
+  .salvo.pulsa{animation:pulsa 1s ease}
+  @keyframes pulsa{0%{opacity:.25}100%{opacity:1}}
+  .menu{position:relative}
+  .menu-box{display:none; position:absolute; right:0; top:calc(100% + 6px); min-width:250px; background:#fff; border:1px solid var(--line); border-radius:12px;
+    box-shadow:0 18px 40px -16px rgba(27,42,65,.45); padding:6px; z-index:40}
+  .menu.open .menu-box{display:block}
+  #formPanel .menu-box button{display:flex; align-items:center; justify-content:flex-start; gap:10px; width:100%; white-space:nowrap; border:none; background:none;
+    text-align:left; padding:9px 12px; font-size:14px; border-radius:8px; box-shadow:none; transform:none; color:var(--primary)}
+  #formPanel .menu-box button:hover{background:#f6f1e4}
+  .menu-box hr{border:none; border-top:1px solid var(--line); margin:5px 4px}
+  #formPanel .menu-box .danger{color:var(--accent)}
+  .menu-tipos{min-width:300px; max-height:min(70vh,520px); overflow:auto}
+  .menu-tipos .mt-tit{font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--brass); padding:6px 12px 4px}
+
+  .aba{padding:14px 16px 18px}
+
+  /* resumo: período · folhas · linhas + ações de conteúdo */
+  .resumo-lista{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px}
+  #formPanel .res-per{border:none; background:none; padding:4px 2px; box-shadow:none; font-size:15px; color:var(--primary)}
+  #formPanel .res-per:hover{box-shadow:none; color:var(--brass)}
+  .res-per b{font-family:'Fraunces',Georgia,serif; font-weight:600; font-size:17px; letter-spacing:.01em}
+  .res-pag,.res-lin{font-size:12.5px; font-weight:700; border-radius:999px; padding:3px 10px; background:#f1ebdc; color:#6d6652; white-space:nowrap}
+  .res-pag.ok{background:#e3f1e7; color:#2f6b45}
+  .res-pag.alerta{background:#fbecd2; color:#8a5a12}
+  .res-pag.ruim{background:#f8dfd9; color:#9b3727}
+  .res-esp{flex:1}
+  .res-acoes{display:flex; gap:8px; margin-left:auto}
+  .res-acoes>button,.res-acoes .menu>button{display:inline-flex; align-items:center; gap:7px; font-size:13.5px; padding:8px 12px}
+
+  /* navegação entre as tabelas */
+  .nav-tab{display:flex; flex-wrap:wrap; gap:6px; padding:10px; margin:0 0 14px; background:#f8f4ea; border:1px solid #ebe3cf; border-radius:12px}
+  #formPanel .nav-tab button{display:inline-flex; align-items:center; gap:7px; padding:6px 10px 6px 8px; font-size:13px; border-radius:999px; background:#fff; color:#3c3628; box-shadow:none; transform:none}
+  #formPanel .nav-tab button:hover{border-color:var(--brass-lt)}
+  #formPanel .nav-tab button.on{background:var(--primary); border-color:var(--primary); color:#fdfbf6}
+  .nav-tab .nt-n{font-size:11px; font-weight:800; color:var(--brass); min-width:14px; text-align:center}
+  .nav-tab button.on .nt-n{color:#e0bd84}
+  .nav-tab em{font-style:normal; font-size:11px; font-weight:700; background:#f1ebdc; color:#7a6a45; border-radius:9px; padding:0 7px; line-height:18px}
+  .nav-tab button.on em{background:rgba(255,255,255,.18); color:#fdfbf6}
+  .nav-tab .nt-sep{flex:1}
+  #formPanel .nav-tab .nt-tudo{background:none; border-color:transparent; color:#7a7263; font-size:12.5px}
+  #formPanel .nav-tab .nt-tudo:hover{color:var(--primary); border-color:var(--line)}
+  .vazio-lista{text-align:center; padding:36px 20px; border:1.5px dashed #dccfae; border-radius:14px; color:#7a7263; background:#fbf8f1}
+  .vazio-lista b{display:block; font-size:16px; color:var(--primary); margin-bottom:6px}
+
+  /* tabela (seção) */
+  #formPanel .section{margin-bottom:12px; scroll-margin-top:76px}
+  #formPanel .section-head{padding:9px 10px 9px 6px; gap:8px}
+  .sh-esq{display:flex; align-items:center; gap:2px; min-width:0}
+  .sh-esq h3{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .sh-num{font-size:12px; font-weight:800; color:var(--brass); margin-right:6px}
+  .sh-tp{display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:8px; background:var(--tb,#ece6d6); color:var(--tc,#6d6652); margin-right:8px; flex:none}
+  .sh-tp svg.ic{width:15px; height:15px}
+  #sectionsContainer > .section{border-left:4px solid var(--tb,#ece6d6)}
+  #sectionsContainer > .section.open{border-left-color:var(--tc,#a97d3d)}
+  #sectionsContainer > .section .section-body{border-left:none}
+  .nav-tab .nt-cor{width:9px; height:9px; border-radius:50%; border:1px solid; flex:none}
+  .sh-cnt{margin-left:8px; font-size:11.5px; font-weight:700; background:#fff; border:1px solid #e6dcc4; color:#7a6a45; border-radius:999px; padding:1px 8px; white-space:nowrap}
+  .sh-dir{display:flex; align-items:center; gap:6px; flex-shrink:0}
+  #formPanel .sh-dir button{display:inline-flex; align-items:center; gap:5px; padding:5px 9px; font-size:12.5px; background:#fff}
+  #formPanel .sh-dir .sh-del{color:#a39a85; border-color:transparent; background:transparent}
+  #formPanel .sh-dir .sh-del:hover{color:var(--accent); border-color:#e3b3a9; background:#fff}
+  .sh-dir svg.ic{width:15px; height:15px}
+  #formPanel .section-body{padding:10px 12px 12px}
+  .sec-opcoes{display:flex; flex-wrap:wrap; gap:8px 18px; padding:8px 10px; margin-bottom:10px; background:#faf6ec; border:1px solid #ece3cd; border-radius:10px}
+  .sec-opcoes label{display:flex; align-items:center; gap:8px; margin:0; font-size:13px; font-weight:600; color:var(--primary-2); cursor:pointer}
+  .sec-opcoes small{font-weight:500; color:#8a8371}
+  .sec-pe{display:flex; gap:8px; margin-top:8px}
+  #formPanel .sec-pe button{display:inline-flex; align-items:center; gap:6px; font-size:13px; padding:7px 12px; border-style:dashed; background:#fffdf8}
+  .sec-pe svg.ic{width:15px; height:15px}
+
+  /* ===== linhas da tabela: editáveis direto, sem abrir/fechar ===== */
+  #sectionsContainer{container-type:inline-size}
+  .linhas{display:flex; flex-direction:column; border:1px solid #ebe3cf; border-radius:10px; overflow:hidden; background:#fff}
+  .lin{display:grid; gap:6px 8px; align-items:start; padding:7px 8px 7px 10px; border-top:1px solid #f0eadb; position:relative}
+  .lin:first-child{border-top:none}
+  .lin:nth-child(even){background:#fdfbf6}
+  .lin:focus-within{background:#fffaf0; box-shadow:inset 3px 0 0 var(--brass)}
+  .lin.realce{animation:realce 1.6s ease}
+  @keyframes realce{0%,35%{background:#f8e7c4}100%{background:inherit}}
+  .lin .c{min-width:0}
+  .lin label{font-size:10.5px!important; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#9a8f76!important; margin:0 0 3px!important; white-space:nowrap}
+  /* rótulos só na 1ª linha de cada tabela (as colunas ficam alinhadas como uma planilha) */
+  .linhas .lin:not(.lin-1) label{display:none}
+  #formPanel .lin input[type=text],#formPanel .lin input[type=date],#formPanel .lin input[type=time],#formPanel .lin select,#formPanel .lin textarea{
+    padding:6px 8px; font-size:14px; border-radius:7px; min-height:34px}
+  .lin textarea{width:100%; resize:none; overflow:hidden; line-height:1.35; font-family:inherit; border:1.5px solid var(--line); display:block}
+  .c-data .dt{display:flex; align-items:center; gap:6px}
+  .c-data .dow{font-size:11.5px; font-weight:700; color:var(--brass); width:2.4em; flex-shrink:0; text-transform:lowercase}
+  .c-data .dow.vazio{color:#c8bfa9}
+  /* listas (obreiros, diáconos) */
+  .multi{display:flex; flex-direction:column; gap:4px}
+  .multi .mi{display:flex; align-items:center; gap:4px}
+  .multi .mi input{flex:1}
+  #formPanel .multi .mi button,#formPanel .lin-acoes button{display:inline-flex; align-items:center; justify-content:center; padding:0; width:28px; height:28px; min-height:0;
+    border-color:transparent; background:transparent; color:#a39a85; box-shadow:none; flex-shrink:0}
+  #formPanel .multi .mi button:hover{color:var(--accent); background:#fbeae4; border-color:#efc7bd}
+  #formPanel .multi .mi button.mais{color:var(--brass)}
+  #formPanel .multi .mi button.mais:hover{color:#fff; background:var(--brass); border-color:var(--brass)}
+  .multi svg.ic,.lin-acoes svg.ic{width:15px; height:15px}
+  /* convocados */
+  .conv{display:flex; flex-wrap:wrap; align-items:center; gap:5px}
+  .conv .pill{display:inline-flex; align-items:center; font-size:12.5px; font-weight:700; background:var(--primary); color:#fdfbf6; border-radius:999px; padding:3px 10px; white-space:nowrap}
+  .conv .pill.vazio{background:none; color:#b0a78f; font-weight:500; padding-left:0}
+  #formPanel .conv .esc{display:inline-flex; align-items:center; gap:4px; font-size:12.5px; padding:3px 10px; border-radius:999px; border-style:dashed; background:#fff}
+  .conv .esc svg.ic{width:13px; height:13px}
+  .conv input.outros{flex:1 1 200px; min-width:150px}
+  .conv-painel{display:none; flex-wrap:wrap; gap:5px; margin-top:6px; padding:8px; border:1px solid #ebe3cf; border-radius:9px; background:#fbf8f1}
+  .conv-painel.aberto{display:flex}
+  #formPanel .conv-painel button{font-size:12.5px; padding:4px 10px; border-radius:999px; background:#fff}
+  #formPanel .conv-painel button.on{background:var(--primary); color:#fdfbf6; border-color:var(--primary)}
+  /* ações da linha */
+  .lin-acoes{display:flex; gap:0; align-self:center}
+  .lin-1 .lin-acoes{align-self:end; margin-bottom:3px}
+  #formPanel .lin-acoes button:hover{color:var(--primary); background:#f1ebdc}
+  #formPanel .lin-acoes button.del:hover{color:var(--accent); background:#fbeae4}
+  /* cidade (Evangelização) */
+  #formPanel .city-group-header{margin:12px 0 6px; padding:6px 12px; font-size:12px}
+  #formPanel .city-group-header:first-child{margin-top:0}
+  .linhas + .city-group-header{margin-top:14px}
+
+  /* ---- colunas de cada tipo de tabela ---- */
+  .lin{--dt:12.2em; --hr:6.6em}
+  .g-simp{grid-template-columns:var(--dt) var(--hr) minmax(0,1fr) minmax(0,1.1fr) auto; grid-template-areas:"data hora local atende acoes"}
+  .g-bat{grid-template-columns:var(--dt) var(--hr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1fr) auto; grid-template-areas:"data hora local anciao diaconos acoes"}
+  .g-cat{grid-template-columns:var(--dt) var(--hr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto; grid-template-areas:"data hora local categoria atende acoes"}
+  .g-div{grid-template-columns:var(--dt) var(--hr) minmax(0,1fr) minmax(0,1fr) auto; grid-template-areas:"data hora local evento acoes" "conv conv conv conv acoes"}
+  .g-coz{grid-template-columns:var(--dt) var(--hr) 9.5em 7em minmax(0,1fr) auto; grid-template-areas:"data hora tipo aprox evento acoes"}
+  .g-eva{grid-template-columns:var(--dt) var(--hr) minmax(0,.75fr) minmax(0,1.35fr) minmax(0,.9fr) auto; grid-template-areas:"data hora local endereco atende acoes"}
+  .c-data{grid-area:data}.c-hora{grid-area:hora}.c-local{grid-area:local}.c-atende{grid-area:atende}.c-anciao{grid-area:anciao}
+  .c-diaconos{grid-area:diaconos}.c-categoria{grid-area:categoria}.c-evento{grid-area:evento}.c-convocados{grid-area:conv}
+  .c-tipo{grid-area:tipo}.c-aprox{grid-area:aprox}.c-endereco{grid-area:endereco}.c-cidade{grid-area:cidade}.lin-acoes{grid-area:acoes}
+  .g-div .c-convocados label{display:none!important}
+  .g-div .c-convocados::before{font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#9a8f76; white-space:nowrap}
+  .g-div .c-convocados{display:flex; align-items:flex-start; gap:8px}
+  .g-div .c-convocados::before{content:"Convoca"; padding-top:5px}
+  .g-div .c-convocados>*{flex:1; min-width:0}
+  #formPanel .city-group-header{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 8px; padding:4px 6px 4px 12px}
+  .cg-nome{display:inline-flex; align-items:center; gap:7px}
+  .cg-nome svg.ic{width:14px; height:14px; color:#e0bd84}
+  .cg-nome em{font-style:normal; font-size:11px; background:rgba(255,255,255,.16); border-radius:9px; padding:0 7px; line-height:18px}
+  .cg-acoes{display:flex; gap:4px}
+  #formPanel .cg-acoes button{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:4px 9px; background:transparent; border-color:rgba(255,255,255,.25); color:#fdfbf6; letter-spacing:0; box-shadow:none; transform:none}
+  #formPanel .cg-acoes button:hover{background:rgba(255,255,255,.12); border-color:#e0bd84}
+  .cg-acoes svg.ic{width:13px; height:13px}
+  .cg-ord{display:inline-flex; gap:3px; margin-right:4px}
+  #formPanel .cg-ord .cg-up,#formPanel .cg-ord .cg-dn{padding:4px 6px}
+  .city-group-header.realce{animation:realce 1.6s ease}
+  .sec-ordem{font-size:12.5px; color:#7a6a45; margin:0 0 10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  #formPanel .sec-ordem button{font-size:12.5px; padding:4px 10px; background:#fff}
+  .cg-lado{display:inline-flex; align-items:center; gap:2px; margin-right:6px; font-size:11.5px; font-weight:600; color:#cfd6e2; letter-spacing:0}
+  #formPanel .cg-lado button{padding:3px 8px; font-size:11.5px; border-color:rgba(255,255,255,.22); margin-left:3px}
+  #formPanel .cg-lado button.on{background:#e0bd84; border-color:#e0bd84; color:#1b2a41}
+
+  /* editor médio (prévia aberta numa tela comum): data, hora e o campo principal em cima; o resto embaixo, com o nome do campo */
+  @container (max-width:900px){
+    .lin{grid-template-columns:var(--dt) var(--hr) minmax(0,1fr) auto!important; grid-template-areas:none!important; row-gap:6px}
+    .lin .c{grid-area:auto}
+    .lin .c-data{grid-column:1; grid-row:1}
+    .lin .c-hora{grid-column:2; grid-row:1}
+    .lin .c-princ{grid-column:3; grid-row:1}
+    .lin .c-extra{grid-column:1 / 4; display:flex!important; align-items:flex-start; gap:10px}
+    .lin .c-extra>label{display:block!important; flex:0 0 7.6em; padding-top:9px; margin:0!important; white-space:normal}
+    .lin .c-extra>*:not(label){flex:1; min-width:0}
+    .lin .c-extra::before{content:none!important}
+    .lin .c-extra .conv-painel{flex-basis:100%}
+    .lin .c-extra .multi{flex-direction:row; flex-wrap:wrap; align-items:center}
+    .lin .c-extra .multi .mi{flex:1 1 14em; max-width:24em}
+    .lin .c-convocados{flex-wrap:wrap}
+    .lin{grid-template-columns:var(--dt) var(--hr) minmax(0,1fr)!important; padding:9px 44px 9px 10px}
+    .lin .lin-acoes{position:absolute; grid-area:auto!important; right:6px; top:8px; flex-direction:column; margin:0!important}
+    .lin-1 .lin-acoes{top:26px}
+  }
+  /* editor estreito (celular): uma informação por linha */
+  @container (max-width:600px){
+    .lin{grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr)!important}
+    .lin .c-princ,.lin .c-extra{grid-column:1 / 3; grid-row:auto; display:block!important}
+    .lin .c-extra>label{padding-top:0; margin:0 0 3px!important}
+    .lin-1 .lin-acoes{top:8px}
+    .lin .c-extra .multi{flex-direction:column; align-items:stretch}
+    .lin .c-extra .multi .mi{flex:none; max-width:none}
+    .linhas .lin label{display:block!important}
+    .lin-1 .lin-acoes{margin-top:0!important}
+    .c-data .dow{display:none}
+  }
+
+  /* configurações */
+  .cfg{border:1px solid var(--line); border-radius:12px; padding:14px 16px 16px; margin-bottom:14px; background:#fdfbf6}
+  .cfg h4{display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:15px; color:var(--primary)}
+  .cfg h4 small{font-weight:500; font-size:12px; color:#8a8371}
+  .cfg h4 svg.ic{width:17px; height:17px; color:var(--brass)}
+  .cfg-grid{display:grid; gap:12px; grid-template-columns:1.4fr 1fr 1fr}
+  .cfg-grid--2{grid-template-columns:1fr 1fr}
+  .cfg .modelo-switch{margin:0}
+  .rod-dir{display:flex; flex-direction:column; gap:6px}
+  .cargos-cab{display:grid; grid-template-columns:52px 34px minmax(0,1fr) minmax(0,1.5fr) 34px; gap:6px; font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#9a8f76; padding:0 9px 4px}
+  .cargos-cab span:nth-child(-n+2){text-align:center}
+  #cargosList .listitem{display:grid; grid-template-columns:52px 34px minmax(0,1fr) minmax(0,1.5fr) 34px; gap:6px; margin-bottom:5px}
+  #cargosList .listitem>div{justify-content:center; padding:0!important}
+  #cargosList .listitem>div span{display:none}
+  #cargosList .listitem input[data-f="code"]{max-width:none!important}
+  .cargo-novo{display:grid; grid-template-columns:150px 1fr auto; gap:8px; margin-top:10px}
+  #formPanel .cargo-novo button{display:inline-flex; align-items:center; gap:6px}
+  .cargo-novo svg.ic{width:15px; height:15px}
+}
+@media (max-width:980px){
+  #formPanel{width:100%; align-self:stretch}
+  .topo-ed{position:static; border-radius:14px 14px 0 0}
+  .acoes-ed{flex-wrap:wrap}
+  #btnTogPrev{display:none!important}
+  .aba{padding:12px 10px 16px}
+  .cfg-grid,.cfg-grid--2,.cargo-novo{grid-template-columns:1fr}
+  .cargos-cab{display:none}
+  #cargosList .listitem{grid-template-columns:30px 40px 90px 1fr 40px}
+  .resumo-lista .res-esp{display:none}
+  .res-acoes{margin-left:0; width:100%}
+  .res-acoes>*{flex:1}
+  .res-acoes .menu>button{width:100%; justify-content:center}
+  .nav-tab{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:8px}
+  .nav-tab button{flex-shrink:0}
+  .nav-tab .nt-sep{display:none}
+  .sh-cnt{display:none}
+  .sh-esq h3{white-space:normal}
+  #formPanel .sh-dir .sh-add{padding:6px 8px; font-size:0; gap:0}
+  #formPanel .sh-dir .sh-add svg.ic{width:17px; height:17px}
+}
+@media screen and (max-width:600px){
+  .topo-ed{gap:8px; padding:8px; position:relative}
+  .abas{flex:1 1 100%}
+  #formPanel .abas button{flex:1; justify-content:center; padding:9px 8px}
+  .acoes-ed{flex:1 1 100%; flex-wrap:nowrap}
+  .acoes-ed .salvo{margin-right:auto}
+  .acoes-ed .salvo span{display:none}
+  .acoes-ed .menu{position:static}
+  .acoes-ed .menu-box{left:8px; right:8px; top:calc(100% - 2px); min-width:0}
+  #formPanel .acoes-ed>button, #formPanel .acoes-ed .menu>button{min-height:42px; padding:8px 14px; font-size:14px}
+  #formPanel .acoes-ed>button.primary-action, #formPanel .acoes-ed>button.primary{flex:1; justify-content:center}
+  #formPanel .res-acoes>button, #formPanel .res-acoes .menu>button{white-space:nowrap; min-height:44px; font-size:14px; padding:8px 10px; justify-content:center}
+}
+</style>
+<script src="/assets/ui.js"></script>
+<script src="/assets/lista-modelo-novo.js"></script>
+</head>
+<body>
+<header>
+  <h1 data-trilha="Listas  ›  Localidades">Lista de Serviços · Campo Mourão</h1>
+  <p>Congregação Cristã no Brasil — Regional Campo Mourão - PR. Tudo o que você digita fica salvo automaticamente neste aparelho.</p>
+</header>
+
+<div class="wrap" id="wrapLista">
+  <div class="panel" id="formPanel">
+    <div class="topo-ed">
+      <div class="abas" role="tablist">
+        <button type="button" role="tab" data-aba="tab" class="on" onclick="aba('tab')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grid"></use></svg>Tabelas</button>
+        <button type="button" role="tab" data-aba="conf" onclick="aba('conf')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Configurações</button>
+      </div>
+      <div class="acoes-ed">
+        <span class="salvo" id="salvo" title="As alterações ficam salvas neste aparelho. Para guardar na nuvem use Arquivo › Salvar na nuvem."><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-check-circle"></use></svg><span>Salvo</span></span>
+        <div class="menu" id="menuArq">
+          <button type="button" onclick="togMenu(event,'menuArq')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Arquivo<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-down"></use></svg></button>
+          <div class="menu-box">
+            <button type="button" id="btnListaSalvar" onclick="salvarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-up"></use></svg>Salvar na nuvem</button>
+            <button type="button" id="btnListaCarregar" onclick="carregarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-down"></use></svg>Carregar da nuvem</button>
+            <hr>
+            <button type="button" onclick="exportJSON()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Baixar backup (.json)</button>
+            <button type="button" onclick="document.getElementById('importInput').click()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-upload"></use></svg>Abrir backup</button>
+            <hr>
+            <button type="button" class="danger" onclick="limparTudo()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg>Limpar a lista inteira</button>
+          </div>
+        </div>
+        <button type="button" class="ic-btn" id="btnTogPrev" onclick="togPrevia()" title="Mostrar / ocultar a pré-visualização"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"></use></svg></button>
+        <button type="button" class="primary-action" onclick="gerarPDF()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Gerar PDF</button>
+        <input type="file" id="importInput" accept=".json" style="display:none" onchange="importJSON(event)">
+      </div>
+    </div>
+
+    <section id="aba-tab" class="aba">
+      <div class="resumo-lista">
+        <button type="button" class="res-per" onclick="aba('conf')" title="Mudar o período (em Configurações)"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-calendar"></use></svg><b id="resPer">Sem período</b></button>
+        <span class="res-pag" id="resPag"></span>
+        <span class="res-lin" id="resLin"></span>
+        <span class="res-esp"></span>
+        <span class="res-acoes">
+        <button type="button" id="btnPuxarCal" onclick="CalPonte.puxar()" title="Acrescenta Reuniões Diversas, Mocidade e Ensaio Regional do calendário anual, do início do período até a RMA/RLA do período seguinte"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-calendar"></use></svg>Puxar do calendário</button>
+        <div class="menu" id="menuNova">
+          <button type="button" class="primary" onclick="togMenu(event,'menuNova')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Nova tabela</button>
+          <div class="menu-box menu-tipos" id="addButtons"></div>
+        </div>
+        </span>
+      </div>
+      <nav class="nav-tab" id="navTabelas" aria-label="Tabelas da lista"></nav>
+      <div id="sectionsContainer"></div>
+    </section>
+
+    <section id="aba-conf" class="aba" hidden>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-calendar"></use></svg>Período e cabeçalho</h4>
+        <div class="cfg-grid">
+          <div><label for="meta_periodo">Período</label><select id="meta_periodo"></select></div>
+          <div><label>Título</label><input type="text" id="meta_titulo" value="LISTA DE SERVIÇOS" readonly></div>
+          <div><label>Região</label><input type="text" id="meta_regiao" value="CAMPO MOURÃO - PR" readonly></div>
+        </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Modelo da folha</h4>
+        <div class="modelo-switch">
+          <span class="ms-lbl">Como a lista sai no papel</span>
+          <div class="ms-opts" role="group" aria-label="Modelo da folha">
+            <button type="button" data-modelo="atual" aria-pressed="true"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Atual</button>
+            <button type="button" data-modelo="novo" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Novo (preto e branco)</button>
+            <button type="button" data-modelo="cor" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Colorido (PDF)</button>
+          </div>
+        </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"></use></svg>Rodapé <small>texto pequeno no pé de cada folha</small></h4>
+        <div class="cfg-grid cfg-grid--2">
+          <div>
+            <label for="meta_rodape_esq">Lado esquerdo (igual em todas as folhas)</label>
+            <input type="text" id="meta_rodape_esq" placeholder="Ex: *V1 - pode sofrer alterações">
+          </div>
+          <div>
+            <label>Lado direito (um texto para cada folha)</label>
+            <div id="rodape_dir_inputs" class="rod-dir"></div>
+            <div class="muted">Aparece uma caixa para cada folha da lista.</div>
+          </div>
+        </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg>Legenda de cargos <small>siglas usadas nos convocados e na legenda do rodapé</small></h4>
+        <div class="cargos-cab"><span title="Mostrar na legenda do PDF">Legenda</span><span title="Usar asterisco (*) antes da sigla">*</span><span>Sigla</span><span>Significado</span></div>
+        <div id="cargosList" class="listgroup"></div>
+        <div class="cargo-novo">
+          <input type="text" id="novoCargoCodigo" placeholder="Sigla (ex: COJ)">
+          <input type="text" id="novoCargoLabel" placeholder="Significado (ex: COOP. DE JOVENS)">
+          <button type="button" onclick="addCargo()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Adicionar cargo</button>
+        </div>
+      </div>
+      <div class="note">Para o PDF sair <strong>idêntico</strong> ao que vê na pré-visualização: na janela de impressão que abrir, marque <strong>"Gráficos de fundo"</strong> (Background graphics), desmarque "Cabeçalhos e rodapés" e deixe a <strong>Escala em 100%</strong>.</div>
+    </section>
+  </div>
+
+  <div class="panel" id="previewHost">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button class="mobile-preview-close" onclick="closeMobilePreview()" title="Fechar pré-visualização"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg>Voltar</button>
+        <h3 style="margin:0;color:var(--primary)">Pré-visualização (Folha A4)</h3>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; background:#eef1f5; padding:4px 8px; border-radius:6px; border:1px solid var(--line);">
+        <label style="margin:0; font-weight:bold; font-size:12px; color:var(--primary);">Página:</label>
+        <button class="small" onclick="changePreviewPage(-1)" style="padding:2px 6px; margin:0;" aria-label="Página anterior" title="Página anterior"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-left"></use></svg></button>
+        <span id="currentPageNum" style="font-weight:bold; font-size:12px; min-width:40px; text-align:center; display:inline-block;">1 / 1</span>
+        <button class="small" onclick="changePreviewPage(1)" style="padding:2px 6px; margin:0;" aria-label="Próxima página" title="Próxima página"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg></button>
+      </div>
+    </div>
+    <div id="previewScaleWrapper">
+      <div id="iframeSizer">
+        <iframe id="previewFrame"></iframe>
+      </div>
+    </div>
+    <div class="swipe-hint"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg> arraste para o lado para virar a página <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-right"></use></svg></div>
+  </div>
+</div>
+
+<button id="mobilePreviewFab" class="mobile-preview-fab" onclick="openMobilePreview()">
+  <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"></use></svg><span>Ver pré-visualização</span>
+</button>
+
+<script>
+// =============== FUNÇÃO NOVA DE FORMATAÇÃO ===============
+// Sempre deixa maiúscula a primeira letra logo após um "(", mesmo que o "("
+// esteja colado na palavra anterior sem espaço (ex: "teste(perto" -> "teste(Perto").
+function corrigirLetraAposParenteses(texto) {
+  return texto.replace(/\(\s*([a-zà-ÿ])/gi, (match, letra) => '(' + letra.toUpperCase());
+}
+
+function formatarTextoCapitalizado(texto) {
+  if (!texto) return '';
+
+  // REGRA: Só formata (title case completo) se o texto estiver 100% em
+  // minúsculas. Guardamos essa decisão ANTES de qualquer alteração, para
+  // não fazer a correção do parêntese "atrapalhar" essa checagem.
+  const eraTudoMinusculo = texto === texto.toLowerCase();
+
+  if (!eraTudoMinusculo) {
+    // Não reformata o texto todo (o usuário já pode ter maiúsculas de
+    // propósito em algum lugar), mas garante a letra após "(" mesmo assim.
+    return corrigirLetraAposParenteses(texto);
+  }
+  
+  const conectivos = [
+    'de', 'di', 'do', 'da', 'dos', 'das', 
+    'e', 'ou', 'em', 'no', 'na', 'nos', 'nas', 
+    'com', 'por', 'para', 'um', 'uma', 'os', 'as', 'ao', 'aos'
+  ];
+  
+  const formatado = texto
+    .toLowerCase()
+    .split(' ')
+    .map((palavra, index) => {
+      // Se for conectivo e não for a primeira palavra, mantém minúsculo
+      if (index !== 0 && conectivos.includes(palavra)) {
+        return palavra;
+      }
+      
+      // Capitaliza a primeira letra alfabética ignorando pontuações no início (como parênteses)
+      return palavra.replace(/^([^\wÀ-ÿ]*)([\wÀ-ÿ])/, (match, pontuacao, letra) => {
+        return pontuacao + letra.toUpperCase();
+      });
+    })
+    .join(' ');
+
+  // O split acima só capitaliza o INÍCIO de cada palavra separada por
+  // espaço; se o "(" estiver colado numa palavra (ex: "teste(perto"), a
+  // letra depois dele não é atingida por aquele passo — por isso essa
+  // segunda passada garante o caso "sem espaço antes do parêntese" também.
+  return corrigirLetraAposParenteses(formatado);
+}
+// =========================================================
+
+const SECTION_TYPES = {
+  batismo: {
+    label: "Batismos",
+    columns: ["Data","Hora","Local","Ancião","Diáconos"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"anciao", label:"Ancião", type:"text"},
+      {key:"diaconos", label:"Diácono", type:"list", itemLabel:"Diácono", maxItems:3}
+    ]
+  },
+  reuniao_mocidade: {
+    label: "Reunião para Mocidade",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  culto_mocidade: {
+    label: "Culto para Mocidade",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  culto_ensinamento_pais_filhos: {
+    label: "Culto de Aconselhamento para Pais e Filhos",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+    },
+  culto_ensinamento: {
+    label: "Culto de Ensinamento",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  ensaio_regional: {
+    label: "Ensaio Regional",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende (opcional)", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  ensaio_geral_categoria: {
+    label: "Ensaio Geral por Categoria",
+    columns: ["Data","Hora","Local","Categoria","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"categoria", label:"Categoria", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  santa_ceia: {
+    label: "Santa Ceia",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Obreiros que atendem", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  santa_ceia_extra: {
+    label: "Santa Ceia Extra",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Obreiros que atendem", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  reuniaodiversa: {
+    label: "Reuniões Diversas",
+    columns: ["Data","Hora","Local","Convocados","Evento"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"convocados", label:"Convocados", type:"tags"},
+      {key:"evento", label:"Evento", type:"textarea"}
+    ]
+  },
+  reuniaodiversa_cozinha: {
+    label: "Reuniões Cozinha Central",
+    columns: ["Data","Hora","Refeição","Participantes","Evento"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"tipo", label:"Refeição", type:"select", options:["JANTA","CAFÉ","ALMOÇO","CAFÉ E ALMOÇO"]},
+      {key:"aprox", label:"Participantes", type:"text"},
+      {key:"evento", label:"Evento", type:"textarea"}
+    ]
+  },
+  evangelizacao: {
+    label: "Reuniões de Evangelização",
+    columns: ["Data","Hora","Local","Endereço","Atende"],
+    fields: [
+      {key:"cidade", label:"Cidade", type:"text"},
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"endereco", label:"Endereço", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  assembleia_ordinaria: {
+    label: "Assembleia Geral Ordinária",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende (opcional)", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  assembleia_extraordinaria: {
+    label: "Assembleia Geral Extraordinária",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende (opcional)", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  coleta_reforco_caixa: {
+    // igual aos Batismos: ATENDE com o Ancião e os Diáconos
+    label: "Coletas para Reforço de Caixa",
+    porCidade: true,   // separada por cidade, como a Evangelização
+    columns: ["Data","Hora","Local","Ancião","Diáconos"],
+    fields: [
+      {key:"cidade", label:"Cidade", type:"text"},
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"anciao", label:"Ancião", type:"text"},
+      {key:"diaconos", label:"Diácono", type:"list", itemLabel:"Diácono", maxItems:3}
+    ]
+  },
+  abertura_casa_oracao: {
+    label: "Abertura de Casa de Oração",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  reabertura_casa_oracao: {
+    label: "Reabertura de Casa de Oração",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro"}
+    ]
+  },
+  culto_busca_dons: {
+    label: "Culto com Busca de Dons",
+    columns: ["Data","Hora","Local","Atende"],
+    fields: [
+      {key:"data", label:"Data", type:"date"},
+      {key:"hora", label:"Hora", type:"time"},
+      {key:"local", label:"Local", type:"text"},
+      {key:"atende", label:"Atende", type:"list", itemLabel:"Obreiro", maxItems:1}
+    ]
+  },
+  avisos: {
+    label: "Avisos Diversos",
+    isFreeText: true
+  }
+};
+
+const DEFAULT_CARGOS = [
+  {code:"Anc", label:"ANCIÃES", showInLegend: true, useAsterisk: true},
+  {code:"Dcn", label:"DIÁCONOS", showInLegend: true, useAsterisk: true},
+  {code:"Com", label:"COOPERADORES DO OFÍCIO MINISTERIAL", showInLegend: true, useAsterisk: true},
+  {code:"Cjm", label:"COOPERADORES DE JOVENS E MENORES", showInLegend: true, useAsterisk: true},
+  {code:"Ero", label:"ENCARREGADOS REGIONAIS DE ORQUESTRA", showInLegend: true, useAsterisk: true},
+  {code:"Elo", label:"ENCARREGADOS LOCAIS DE ORQUESTRA", showInLegend: true, useAsterisk: true},
+  {code:"Adm", label:"ADMINISTRAÇÃO", showInLegend: true, useAsterisk: true},
+  {code:"Adm (Convocados)", label:"ADMINISTRAÇÃO CONVOCADOS", showInLegend: false, useAsterisk: true},
+  {code:"Dcn da Regional (Convocados)", label:"DIÁCONOS DA REGIONAL CONVOCADOS", showInLegend: false, useAsterisk: true},
+  {code:"Dcn da Regional", label:"DIÁCONOS DA REGIONAL", showInLegend: false, useAsterisk: true},
+  {code:"Adm Regional", label:"ADMINISTRAÇÃO DA REGIONAL", showInLegend: false, useAsterisk: true},
+  {code:"Adm Casas de Oração", label:"ADMINISTRAÇÃO DAS CASAS DE ORAÇÃO", showInLegend: false, useAsterisk: true},
+  {code:"Dcn (Convocados)", label:"DIÁCONOS CONVOCADOS", showInLegend: false, useAsterisk: true},
+  {code:"Dcn do Estado (Todos)", label:"DIÁCONOS DO ESTADO", showInLegend: false, useAsterisk: true},
+  {code:"Anc e *Dcn do Estado (Todos)", label:"ANCIÃES E DIÁCONOS DO ESTADO", showInLegend: false, useAsterisk: true},
+  {code:"Adm Titulares e Vices", label:"ADMINISTRAÇÃO TITULARES E VICES", showInLegend: false, useAsterisk: true},
+];
+
+let STATE = { meta:{regiao:"", periodo:"", titulo:"LISTA DE SERVIÇOS", rodape_esq:"", rodape_dir:[]}, sections: [], cargos: JSON.parse(JSON.stringify(DEFAULT_CARGOS)) };
+let CURRENT_PREVIEW_PAGE = 1;
+let TOTAL_PAGES_ESTIMATED = 1;
+
+const newId = () => 'id_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+
+let dragSrcEl = null;
+
+function sanitizeState() {
+  const seenIds = new Set();
+  STATE.sections.forEach(sec => {
+    if (!sec.id || seenIds.has(sec.id)) sec.id = newId();
+    seenIds.add(sec.id);
+    const def = SECTION_TYPES[sec.typeKey];
+    if (sec.entries) {
+      sec.entries.forEach(entry => {
+        if (!entry.id || seenIds.has(entry.id)) entry.id = newId();
+        seenIds.add(entry.id);
+        // Garante que campos novos (adicionados depois que a lista já existia,
+        // ex: "Cidade" em Evangelização) venham preenchidos e não como "undefined".
+        if (def && def.fields && entry.data) {
+          def.fields.forEach(f=>{
+            if (entry.data[f.key] === undefined) {
+              if(f.type==='list') entry.data[f.key] = [""];
+              else if(f.type==='tags') entry.data[f.key] = { chips: [], texto: "" };
+              else entry.data[f.key] = "";
+            }
+          });
+        }
+      });
+    }
+  });
+}
+
+// Hora em minutos para ordenar ("13:30", "13h30", "1330", "19:30hs"); sem hora vai para o fim do dia
+function minutosDaHora(h) {
+  const m = String(h || '').match(/(\d{1,2})\s*[:hH.]?\s*(\d{2})?/);
+  if (!m) return 24 * 60 + 1;
+  return (+m[1]) * 60 + (+(m[2] || 0));
+}
+/* Ordem das cidades (Evangelização e Coletas): alfabética, a não ser que a
+   pessoa tenha mudado a ordem (section.ordemCidades, lista de nomes em maiúsculas). */
+/* Obreiros do Atende sempre alinhados: cada nome na sua coluna (o 1º — o ancião —
+   sempre na primeira) e as colunas que sobram ficam em branco, sem esticar/centralizar. */
+// As divisões só aparecem entre nomes que existem: as colunas que sobram viram
+// uma célula só, sem linhas, e o último nome fica sem a linha da direita.
+function celulasAtende(vals, n){
+  if (!vals.length) vals = ['-']; // ninguém: "-" na 1ª coluna, também alinhado
+  const usados = vals.slice(0, n), sobra = n - usados.length;
+  return usados.map((v,i)=>`<td${sobra && i===usados.length-1 ? ' class="at-so"' : ''}>${escapeHTML(v)}</td>`).join('')
+    + (sobra ? `<td class="at-vazio"${sobra>1 ? ` colspan="${sobra}"` : ''}></td>` : '');
+}
+function chaveCidade(c){ return String(c||'').trim().toUpperCase(); }
+function compararCidades(section){
+  const ordem = Array.isArray(section.ordemCidades) ? section.ordemCidades : [];
+  return (a, b)=>{
+    const ka = chaveCidade(a), kb = chaveCidade(b);
+    const ia = ordem.indexOf(ka), ib = ordem.indexOf(kb);
+    if (ia !== ib){ if (ia === -1) return 1; if (ib === -1) return -1; return ia - ib; }
+    return ka.localeCompare(kb, 'pt-BR');
+  };
+}
+
+function sortStateDates() {
+  STATE.sections.forEach(section => {
+    if (section.entries && section.entries.length > 0) {
+      if (section.typeKey === 'evangelizacao' || section.typeKey === 'coleta_reforco_caixa') {
+        // Nas Reuniões de Evangelização (e nas Coletas), agrupa primeiro por cidade (em ordem
+        // alfabética) e, dentro de cada cidade, ordena por data — igual ao
+        // agrupamento que já é feito na pré-visualização/impressão.
+        const cmpCid = compararCidades(section);
+        section.entries.sort((a, b) => {
+          const cidadeA = (a.data && a.data.cidade ? a.data.cidade : '').trim();
+          const cidadeB = (b.data && b.data.cidade ? b.data.cidade : '').trim();
+          const cidCompare = cmpCid(cidadeA, cidadeB);
+          if (cidCompare !== 0) return cidCompare;
+          const dateA = a.data && a.data.data ? a.data.data : "9999-12-31";
+          const dateB = b.data && b.data.data ? b.data.data : "9999-12-31";
+          return dateA.localeCompare(dateB) || (minutosDaHora(a.data && a.data.hora) - minutosDaHora(b.data && b.data.hora));
+        });
+      } else {
+        section.entries.sort((a, b) => {
+          const dateA = a.data && a.data.data ? a.data.data : "9999-12-31";
+          const dateB = b.data && b.data.data ? b.data.data : "9999-12-31";
+          // mesmo dia: ordena pelo horário
+          return dateA.localeCompare(dateB) || (minutosDaHora(a.data && a.data.hora) - minutosDaHora(b.data && b.data.hora));
+        });
+      }
+    }
+  });
+}
+
+function loadState(){
+  const raw = localStorage.getItem('ccb_lista_state_campomourao');
+  if(raw){ try{ STATE = JSON.parse(raw); }catch(e){} }
+  if(!STATE.meta) STATE.meta = {regiao:"", periodo:"", titulo:"LISTA DE SERVIÇOS", rodape_esq:"", rodape_dir:[]};
+  if(!STATE.meta.rodape_dir) STATE.meta.rodape_dir = [];
+  if(!STATE.cargos || !STATE.cargos.length) STATE.cargos = JSON.parse(JSON.stringify(DEFAULT_CARGOS));
+  sanitizeState(); 
+  sortStateDates();
+}
+
+function saveState(){
+  STATE.meta.regiao = document.getElementById('meta_regiao').value;
+  STATE.meta.periodo = document.getElementById('meta_periodo').value;
+  STATE.meta.titulo = document.getElementById('meta_titulo').value;
+  STATE.meta.rodape_esq = document.getElementById('meta_rodape_esq').value;
+  localStorage.setItem('ccb_lista_state_campomourao', JSON.stringify(STATE));
+  if (window.marcarSalvo) marcarSalvo();
+}
+
+function populatePeriodoOptions(selectedValue){
+  const sel = document.getElementById('meta_periodo');
+  // até 2026 as listas eram bimestrais; a partir de 2027 são trimestrais
+  const bimestres = [
+    "JANEIRO/FEVEREIRO","MARÇO/ABRIL","MAIO/JUNHO",
+    "JULHO/AGOSTO","SETEMBRO/OUTUBRO","NOVEMBRO/DEZEMBRO"
+  ];
+  const trimestres = [
+    "JANEIRO/FEVEREIRO/MARÇO","ABRIL/MAIO/JUNHO",
+    "JULHO/AGOSTO/SETEMBRO","OUTUBRO/NOVEMBRO/DEZEMBRO"
+  ];
+  const anoAtual = new Date().getFullYear();
+  const anos = [anoAtual-1, anoAtual, anoAtual+1, anoAtual+2];
+  sel.innerHTML = '';
+  anos.forEach(ano=>{
+    (ano >= 2027 ? trimestres : bimestres).forEach(b=>{
+      const opt = document.createElement('option');
+      opt.value = `${b} - ${ano}`;
+      opt.textContent = `${b} - ${ano}`;
+      sel.appendChild(opt);
+    });
+  });
+  if(selectedValue){
+    sel.value = selectedValue;
+    if(sel.value !== selectedValue){
+      const opt = document.createElement('option');
+      opt.value = selectedValue; opt.textContent = selectedValue;
+      sel.appendChild(opt); sel.value = selectedValue;
+    }
+  }
+}
+
+function getRodapeDirArray() {
+  if (!STATE.meta) return [];
+  if (typeof STATE.meta.rodape_dir === 'string') return [STATE.meta.rodape_dir];
+  if (Array.isArray(STATE.meta.rodape_dir)) return STATE.meta.rodape_dir;
+  return [];
+}
+
+function renderRodapeDirInputs() {
+  const container = document.getElementById('rodape_dir_inputs');
+  if(!container) return;
+  container.innerHTML = '';
+  const arr = getRodapeDirArray();
+  
+  for (let i = 0; i < window.TOTAL_PAGES_ESTIMATED; i++) {
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = `Texto para a Página ${i + 1}...`;
+    inp.value = arr[i] || '';
+    inp.oninput = () => {
+      const currentArr = getRodapeDirArray();
+      currentArr[i] = inp.value;
+      STATE.meta.rodape_dir = currentArr;
+      saveState();
+      renderPreview();
+    };
+    container.appendChild(inp);
+  }
+}
+
+function renderCargos(){
+  const host = document.getElementById('cargosList');
+  host.innerHTML = '';
+  STATE.cargos.forEach((c, idx)=>{
+    const row = document.createElement('div');
+    row.className = 'listitem';
+    const isVisible = c.showInLegend !== false;
+    const useAst = c.useAsterisk !== false;
+    
+    row.innerHTML = `
+      <div style="display:flex; align-items:center; padding-right:4px;" title="Mostrar este cargo na legenda do PDF?">
+        <input type="checkbox" class="chk-legenda" ${isVisible ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer; margin:0;">
+      </div>
+      <div style="display:flex; align-items:center; padding-right:4px;" title="Adicionar asterisco (*) na frente da sigla nas convocações?">
+        <span style="font-size:14px; font-weight:bold; color:var(--primary); margin-right:2px;">*</span>
+        <input type="checkbox" class="chk-asterisco" ${useAst ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer; margin:0;">
+      </div>
+      <input type="text" value="${escapeAttr(c.code)}" style="max-width:70px" data-f="code">
+      <input type="text" value="${escapeAttr(c.label)}" data-f="label">
+      <button class="small danger" title="Remover cargo" aria-label="Remover cargo"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg></button>
+    `;
+    
+    const chkLegenda = row.querySelector('.chk-legenda');
+    const chkAsterisco = row.querySelector('.chk-asterisco');
+    const inputs = row.querySelectorAll('input[type="text"]');
+    const delBtn = row.querySelector('button');
+
+    chkLegenda.onchange = () => { c.showInLegend = chkLegenda.checked; saveState(); renderPreview(); };
+    chkAsterisco.onchange = () => { c.useAsterisk = chkAsterisco.checked; saveState(); renderPreview(); renderSections(); };
+    inputs[0].oninput = ()=>{ c.code = inputs[0].value; saveState(); renderPreview(); };
+    inputs[0].onchange = ()=>{ renderSections(); };
+    inputs[1].oninput = ()=>{ c.label = inputs[1].value; saveState(); renderPreview(); };
+    inputs[1].onchange = ()=>{ renderSections(); };
+    delBtn.onclick = ()=>removeCargo(idx);
+    host.appendChild(row);
+  });
+}
+
+function escapeAttr(s){ return String(s||'').replace(/"/g,'&quot;'); }
+function addCargo(){
+  const codeInp = document.getElementById('novoCargoCodigo');
+  const labelInp = document.getElementById('novoCargoLabel');
+  const code = codeInp.value.trim()
+  const label = labelInp.value.trim().toUpperCase();
+  if(!code || !label){ alert('Informe sigla e significado.'); return; }
+  STATE.cargos.push({code, label, showInLegend: true, useAsterisk: true});
+  codeInp.value=''; labelInp.value='';
+  renderCargos(); renderSections(); saveState(); renderPreview();
+}
+function removeCargo(idx){
+  STATE.cargos.splice(idx,1);
+  renderCargos(); renderSections(); saveState(); renderPreview();
+}
+
+/* =====================================================================
+   Tela de edição: abas, menus, navegação entre tabelas e linhas
+   editáveis direto (sem abrir/fechar). Não muda nada do PDF.
+   ===================================================================== */
+const ICO = n => `<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-${n}"></use></svg>`;
+// cor (tons pastéis) e ícone de cada tipo de tabela — só na tela de edição
+const TIPO_COR = (()=>{
+  const azul=['#dde8f5','#4a6c97'], verde=['#dcecdf','#4c7a5c'], terra=['#f1e2d2','#8c6240'], lilas=['#e7e0f0','#6f5b93'],
+        cinza=['#e4e7ec','#566176'], rosa=['#f4dfdb','#9c5a50'], areia=['#f3ead0','#8a6f2c'], agua=['#d9ecea','#3f7572'], malva=['#efe2ec','#86597d'], vinho=['#f0dde3','#8f4d62'];
+  return {
+    batismo:[...azul,'user'], reuniao_mocidade:[...verde,'users'], culto_mocidade:[...verde,'users'],
+    culto_ensinamento_pais_filhos:[...terra,'users'], culto_ensinamento:[...terra,'users'],
+    ensaio_regional:[...lilas,'music'], ensaio_geral_categoria:[...lilas,'music'],
+    santa_ceia:[...vinho,'calendar'], santa_ceia_extra:[...vinho,'calendar'],
+    reuniaodiversa:[...cinza,'calendar'], reuniaodiversa_cozinha:[...cinza,'calendar'],
+    evangelizacao:[...areia,'pin'], assembleia_ordinaria:[...cinza,'file'], assembleia_extraordinaria:[...cinza,'file'],
+    coleta_reforco_caixa:[...agua,'clock'], abertura_casa_oracao:[...malva,'pin'], reabertura_casa_oracao:[...malva,'pin'],
+    culto_busca_dons:[...azul,'calendar'], avisos:[...rosa,'info']
+  };
+})();
+const tipoCor = k => TIPO_COR[k] || ['#ece6d6','#6d6652','grid'];
+const NOME_CURTO = {
+  batismo:'Batismos', reuniao_mocidade:'Mocidade', culto_mocidade:'Culto Mocidade',
+  culto_ensinamento_pais_filhos:'Pais e Filhos', culto_ensinamento:'Ensinamento', ensaio_regional:'Ensaio Regional',
+  ensaio_geral_categoria:'Ensaio por Categoria', santa_ceia:'Santa Ceia', santa_ceia_extra:'Santa Ceia Extra',
+  reuniaodiversa:'Reuniões Diversas', reuniaodiversa_cozinha:'Cozinha Central', evangelizacao:'Evangelização',
+  assembleia_ordinaria:'Assembleia Ordinária', assembleia_extraordinaria:'Assembleia Extraord.', avisos:'Avisos',
+  coleta_reforco_caixa:'Coletas Reforço de Caixa', abertura_casa_oracao:'Abertura de Casa', reabertura_casa_oracao:'Reabertura de Casa',
+  culto_busca_dons:'Busca de Dons'
+};
+const GRUPO_LIN = { coleta_reforco_caixa:'bat', batismo:'bat', ensaio_geral_categoria:'cat', reuniaodiversa:'div', reuniaodiversa_cozinha:'coz', evangelizacao:'eva' };
+const DIAS_SEM = ['dom','seg','ter','qua','qui','sex','sáb'];
+const CONV_ABERTO = new Set();   // linhas com o painel de convocados aberto
+
+function aba(qual){
+  document.querySelectorAll('.abas [data-aba]').forEach(b=>b.classList.toggle('on', b.dataset.aba===qual));
+  document.getElementById('aba-tab').hidden = qual!=='tab';
+  document.getElementById('aba-conf').hidden = qual!=='conf';
+  if (qual==='tab' || qual==='conf') { try{ localStorage.setItem('lista_cm_aba', qual); }catch(e){} }
+  const fp = document.getElementById('formPanel'); if (fp && fp.getBoundingClientRect().top < 0) fp.scrollIntoView({block:'start'});
+}
+function togMenu(ev, id){
+  ev.stopPropagation();
+  document.querySelectorAll('.menu.open').forEach(m=>{ if(m.id!==id) m.classList.remove('open'); });
+  document.getElementById(id).classList.toggle('open');
+}
+document.addEventListener('click', (e)=>{
+  if (e.target.closest && e.target.closest('.menu-box')) { const m=e.target.closest('.menu'); if(m && e.target.closest('button')) m.classList.remove('open'); return; }
+  document.querySelectorAll('.menu.open').forEach(m=>m.classList.remove('open'));
+});
+function togPrevia(forcar){
+  const w = document.getElementById('wrapLista');
+  const oculta = typeof forcar==='boolean' ? forcar : !w.classList.contains('sem-prev');
+  w.classList.toggle('sem-prev', oculta);
+  const b = document.getElementById('btnTogPrev');
+  if (b){ b.innerHTML = ICO(oculta?'eye-off':'eye'); b.title = oculta ? 'Mostrar a pré-visualização ao lado' : 'Ocultar a pré-visualização (o editor fica mais largo)'; b.classList.toggle('on', !oculta); }
+  try{ localStorage.setItem('lista_cm_prev_oculta', oculta?'1':''); }catch(e){}
+  if (!oculta) setTimeout(scalePreview, 30);
+}
+async function limparTudo(){
+  const ok = await UI.confirm('Limpar a lista inteira?', 'Todas as tabelas e linhas saem da tela. Se quiser guardar antes, use Arquivo › Baixar backup.', {danger:true, ok:'Limpar tudo', okIcon:'trash'});
+  if (!ok) return;
+  const antes = JSON.stringify(STATE);
+  resetAll();
+  UI.toast('Lista limpa.', {action:{label:'Desfazer', icon:'undo', fn:()=>loadStateFromJSON(antes)}});
+}
+function marcarSalvo(){
+  const el = document.getElementById('salvo'); if(!el) return;
+  el.classList.remove('pulsa'); void el.offsetWidth; el.classList.add('pulsa');
+}
+
+/* ---------- resumo (período, folhas, linhas) e navegação ---------- */
+function atualizarResumo(){
+  const per = document.getElementById('meta_periodo');
+  const rp = document.getElementById('resPer'); if (rp) rp.textContent = (per && per.value) || 'Escolha o período';
+  const n = STATE.sections.reduce((a,s)=>a+(s.entries?s.entries.length:0),0);
+  const rl = document.getElementById('resLin'); if (rl) rl.textContent = n + (n===1?' linha':' linhas');
+  const pg = Math.max(1, (PAGE_PLAN||[]).length);
+  const el = document.getElementById('resPag');
+  if (el){
+    el.textContent = pg + (pg===1?' folha':' folhas') + (pg>4 ? ' — passou de 4' : '');
+    el.className = 'res-pag ' + (pg<=3 ? 'ok' : pg===4 ? 'alerta' : 'ruim');
+    el.title = pg<=3 ? 'Cabe em até 3 folhas' : pg===4 ? 'Está em 4 folhas (o ideal são 3)' : 'Passou de 4 folhas';
+  }
+}
+function renderNav(){
+  const nav = document.getElementById('navTabelas'); if(!nav) return;
+  if (!STATE.sections.length){ nav.hidden = true; return; }
+  nav.hidden = false;
+  const abertas = STATE.sections.filter(s=>s.isOpen).length;
+  nav.innerHTML = STATE.sections.map((s,i)=>{
+    const n = s.entries ? s.entries.length : (s.text && s.text.trim() ? s.text.trim().split('\n').length : 0);
+    const nome = NOME_CURTO[s.typeKey] || (SECTION_TYPES[s.typeKey]||{}).label || s.typeKey;
+    return `<button type="button" data-ir="${s.id}" class="${s.isOpen && abertas===1 ? 'on' : ''}" title="${escapeAttr((SECTION_TYPES[s.typeKey]||{}).label||'')}"><i class="nt-cor" style="background:${tipoCor(s.typeKey)[0]};border-color:${tipoCor(s.typeKey)[1]}"></i><span class="nt-n">${i+1}</span>${escapeHTML(nome)}<em>${n}</em></button>`;
+  }).join('') + `<span class="nt-sep"></span><button type="button" class="nt-tudo" data-tudo="${abertas===STATE.sections.length?'0':'1'}">${abertas===STATE.sections.length?'Recolher todas':'Abrir todas'}</button>`;
+  nav.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>focoTabela(b.dataset.ir));
+  const t = nav.querySelector('[data-tudo]');
+  if (t) t.onclick = ()=>{ const abrir = t.dataset.tudo==='1'; STATE.sections.forEach(s=>s.isOpen=abrir); saveState(); renderSections(); };
+}
+// abre só a tabela escolhida, rola até ela e leva a prévia para a folha onde ela está
+function focoTabela(id){
+  STATE.sections.forEach(s=>s.isOpen = (s.id===id));
+  saveState(); renderSections();
+  const el = document.querySelector(`[data-section-id="${id}"]`);
+  if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  irParaFolhaDa(id);
+}
+function irParaFolhaDa(id){
+  const sec = STATE.sections.find(s=>s.id===id); if(!sec || !PAGE_PLAN) return;
+  const rot = ((SECTION_TYPES[sec.typeKey]||{}).label||'').toUpperCase();
+  const ordem = STATE.sections.filter(s=>s.typeKey===sec.typeKey).findIndex(s=>s.id===id);
+  let vistos = -1;
+  for (let p=0; p<PAGE_PLAN.length; p++){
+    const html = (PAGE_PLAN[p]||[]).join('').toUpperCase();
+    let k = -1; while ((k = html.indexOf('>'+rot+'<', k+1)) !== -1){ vistos++; if (vistos===ordem){ CURRENT_PREVIEW_PAGE = p+1; displayCurrentPreviewPage(); return; } }
+  }
+}
+
+/* ---------- tipos de tabela (menu "Nova tabela") ---------- */
+function buildAddButtons(){
+  const host = document.getElementById('addButtons');
+  host.innerHTML = '<div class="mt-tit">Acrescentar tabela</div>';
+  Object.entries(SECTION_TYPES).forEach(([key,def])=>{
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = ICO('plus') + escapeHTML(def.label);
+    b.onclick = ()=> addSection(key);
+    host.appendChild(b);
+  });
+}
+
+function addSection(typeKey){
+  const def = SECTION_TYPES[typeKey];
+  const section = { id:newId(), typeKey, entries: def.isFreeText? undefined: [], text: def.isFreeText? "" : undefined, isOpen:true };
+  STATE.sections.push(section);
+  if (!def.isFreeText) section.entries.push(novaEntrada(def));
+  aba('tab');
+  focoTabela(section.id);
+  renderPreview();
+  focarLinha(section.id, section.entries ? section.entries[0].id : null);
+}
+function removeSection(id){
+  const idx = STATE.sections.findIndex(s=>s.id===id); if (idx<0) return;
+  const [sec] = STATE.sections.splice(idx,1);
+  saveState(); renderSections(); renderPreview();
+  UI.toast(`Tabela "${(SECTION_TYPES[sec.typeKey]||{}).label}" removida.`, {action:{label:'Desfazer', icon:'undo', fn:()=>{
+    STATE.sections.splice(Math.min(idx, STATE.sections.length), 0, sec); saveState(); renderSections(); renderPreview();
+  }}});
+}
+
+function novaEntrada(def, copiaDe){
+  const data = {};
+  def.fields.forEach(f=>{
+    if (copiaDe) { data[f.key] = JSON.parse(JSON.stringify(copiaDe.data[f.key] ?? '')); return; }
+    if(f.type==='list') data[f.key] = [""];
+    else if(f.type==='tags') data[f.key] = { chips: [], texto: "" };
+    else data[f.key] = "";
+  });
+  return {id:newId(), data};
+}
+function addEntry(sectionId, copiaDeId, cidade){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const def = SECTION_TYPES[section.typeKey];
+  const base = copiaDeId ? section.entries.find(e=>e.id===copiaDeId) : null;
+  const nova = novaEntrada(def, base);
+  if (typeof cidade === 'string') nova.data.cidade = cidade;
+  section.entries.push(nova);
+  sortStateDates();
+  renderSection(sectionId); saveState(); renderPreview();
+  focarLinha(sectionId, nova.id, base ? 'data' : null);
+}
+function removeEntry(sectionId, entryId){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const idx = section.entries.findIndex(e=>e.id===entryId); if (idx<0) return;
+  const [ent] = section.entries.splice(idx,1);
+  renderSection(sectionId); saveState(); renderPreview();
+  const txt = [ent.data.data ? fmtDate(ent.data.data) : '', (ent.data.local||ent.data.evento||'').toString().slice(0,40)].filter(Boolean).join(' · ');
+  UI.toast('Linha excluída' + (txt ? ': ' + txt : '.'), {action:{label:'Desfazer', icon:'undo', fn:()=>{
+    const s = STATE.sections.find(x=>x.id===sectionId); if(!s) return;
+    s.entries.splice(Math.min(idx, s.entries.length), 0, ent); sortStateDates(); renderSection(sectionId); saveState(); renderPreview(); realcar(ent.id);
+  }}});
+}
+async function moveEntry(sourceSectionId, entryId) {
+  const srcSec = STATE.sections.find(s => s.id === sourceSectionId);
+  const alvos = STATE.sections.filter(s => s.typeKey === srcSec.typeKey && s.id !== srcSec.id);
+  if (!alvos.length) return;
+  let alvo = alvos[0];
+  if (alvos.length > 1) {
+    const v = await UI.dialog({ title:'Mover para qual tabela?', icon:'move',
+      actions: [{label:'Cancelar', value:null}].concat(alvos.map(s=>({ label:`Tabela ${STATE.sections.indexOf(s)+1}: ${SECTION_TYPES[s.typeKey].label}`, value:s.id, primary:false }))) });
+    if (!v) return;
+    alvo = alvos.find(s=>s.id===v);
+  }
+  const i = srcSec.entries.findIndex(e => e.id === entryId);
+  if (i < 0) return;
+  const [movida] = srcSec.entries.splice(i, 1);
+  alvo.entries.push(movida); alvo.isOpen = true;
+  sortStateDates(); renderSections(); saveState(); renderPreview();
+  UI.toast(`Linha movida para a tabela ${STATE.sections.indexOf(alvo)+1}.`, {type:'ok'});
+  realcar(movida.id);
+}
+function addListItem(sectionId, entryId, fieldKey){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const fdef = SECTION_TYPES[section.typeKey].fields.find(f=>f.key===fieldKey);
+  const entry = section.entries.find(e=>e.id===entryId);
+  if(fdef && fdef.maxItems && entry.data[fieldKey].length >= fdef.maxItems){
+    UI.toast('Máximo de '+fdef.maxItems+' '+(fdef.itemLabel||'itens').toLowerCase()+'(s).', 'error'); return;
+  }
+  entry.data[fieldKey].push("");
+  renderSection(sectionId); saveState(); renderPreview();
+  const el = document.querySelector(`[data-foco="${entryId}|${fieldKey}|${entry.data[fieldKey].length-1}"]`); if (el) el.focus();
+}
+function removeListItem(sectionId, entryId, fieldKey, idx){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const entry = section.entries.find(e=>e.id===entryId);
+  entry.data[fieldKey].splice(idx,1);
+  if(entry.data[fieldKey].length===0) entry.data[fieldKey].push("");
+  renderSection(sectionId); saveState(); renderPreview();
+}
+
+/* ---------- Evangelização: cidades ---------- */
+function cidadesDe(section){ return [...new Set(section.entries.map(e=>(e.data.cidade||'').trim()).filter(Boolean))]; }
+function pedirCidade(titulo, atual, section, okLabel){
+  const ops = cidadesDe(section).map(c=>`<option value="${escapeAttr(c)}">`).join('');
+  return UI.dialog({ title: titulo, icon: 'pin',
+    body: `<label style="display:block;font-size:13px;font-weight:700;margin:0 0 6px">Cidade</label><input type="text" id="dlgCidade" list="dlgCidades" value="${escapeAttr(atual||'')}" style="width:100%;padding:10px;font-size:15px;border:1.5px solid #e2d9c4;border-radius:9px"><datalist id="dlgCidades">${ops}</datalist>`,
+    actions: [{label:'Cancelar', value:null}, {label: okLabel, primary:true, value:(cx)=>{ const v = formatarTextoCapitalizado(cx.querySelector('#dlgCidade').value.trim()); return v ? v.toUpperCase() : undefined; }}] });
+}
+async function novaCidade(sectionId){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const c = await pedirCidade('Acrescentar outra cidade', '', section, 'Acrescentar');
+  if (c) addEntry(sectionId, null, c);
+}
+async function renomearCidade(sectionId, atual){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const c = await pedirCidade('Renomear cidade', atual, section, 'Renomear');
+  if (!c || c===atual) return;
+  section.entries.forEach(e=>{ if ((e.data.cidade||'').trim()===atual) e.data.cidade = c; });
+  if (section.ladoCidade && section.ladoCidade[atual.toUpperCase()]){ section.ladoCidade[c.toUpperCase()] = section.ladoCidade[atual.toUpperCase()]; delete section.ladoCidade[atual.toUpperCase()]; }
+  renderSection(sectionId); saveState(); renderPreview();
+}
+async function mudarCidade(sectionId, entryId){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const e = section.entries.find(x=>x.id===entryId);
+  const c = await pedirCidade('Passar para outra cidade', (e.data.cidade||'').trim(), section, 'Passar');
+  if (!c) return;
+  e.data.cidade = c;
+  renderSection(sectionId); saveState(); renderPreview(); realcar(entryId);
+}
+
+// sobe/desce a cidade na ordem (a 1ª mudança parte da ordem que está na tela)
+function moverCidadeOrdem(sectionId, cidade, dir){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  const cmp = compararCidades(section);
+  const atuais = [...new Set(section.entries.map(e=>chaveCidade(e.data.cidade)))].sort(cmp);
+  const i = atuais.indexOf(chaveCidade(cidade)), j = i + dir;
+  if (i < 0 || j < 0 || j >= atuais.length) return;
+  [atuais[i], atuais[j]] = [atuais[j], atuais[i]];
+  section.ordemCidades = atuais;
+  sortStateDates(); renderSection(sectionId); saveState(); renderPreview();
+  const h = [...document.querySelectorAll(`[data-section-id="${sectionId}"] .city-group-header`)].find(x=>x.textContent.toUpperCase().includes(chaveCidade(cidade)));
+  if (h){ h.scrollIntoView({block:'center', behavior:'smooth'}); h.classList.remove('realce'); void h.offsetWidth; h.classList.add('realce'); }
+}
+function ordemAlfabetica(sectionId){
+  const section = STATE.sections.find(s=>s.id===sectionId);
+  delete section.ordemCidades;
+  sortStateDates(); renderSection(sectionId); saveState(); renderPreview();
+}
+// move todas as linhas de uma cidade para outra tabela do MESMO tipo
+// (Coletas -> outra tabela de Coletas; Evangelização -> outra de Evangelização), com Desfazer
+async function passarCidade(sectionId, cidade){
+  const orig = STATE.sections.find(s=>s.id===sectionId);
+  const def = SECTION_TYPES[orig.typeKey];
+  const outras = STATE.sections.filter(s=>s.typeKey===orig.typeKey && s.id!==orig.id);
+  const v = await UI.dialog({ title:`Mover ${chaveCidade(cidade)} para…`, icon:'move',
+    body: outras.length ? '' : `<p class="ui-modal__p">Não há outra tabela de ${escapeHTML(def.label)}. Posso criar uma nova logo abaixo desta e levar a cidade para ela.</p>`,
+    actions:[{label:'Cancelar', value:null}]
+      .concat(outras.map(s=>({label:`Tabela ${STATE.sections.indexOf(s)+1}: ${def.label}`, value:s.id})))
+      .concat([{label:`Nova tabela de ${def.label}`, value:'__nova', primary:!outras.length}]) });
+  if (!v) return;
+  const antes = JSON.stringify(STATE);
+  let dest;
+  if (v === '__nova'){
+    dest = { id:newId(), typeKey:orig.typeKey, entries:[], isOpen:true };
+    // a tabela nova herda as opções da original
+    ['novaPagina','porBairro','duasColunas'].forEach(k=>{ if (k in orig) dest[k] = orig[k]; });
+    STATE.sections.splice(STATE.sections.indexOf(orig)+1, 0, dest);
+  } else dest = STATE.sections.find(s=>s.id===v);
+  const linhas = orig.entries.filter(e=>(e.data.cidade||'').trim()===cidade);
+  dest.entries.push(...linhas);
+  dest.isOpen = true;
+  orig.entries = orig.entries.filter(e=>(e.data.cidade||'').trim()!==cidade);
+  if (orig.ladoCidade && orig.ladoCidade[chaveCidade(cidade)]){ dest.ladoCidade = dest.ladoCidade || {}; dest.ladoCidade[chaveCidade(cidade)] = orig.ladoCidade[chaveCidade(cidade)]; delete orig.ladoCidade[chaveCidade(cidade)]; }
+  sortStateDates(); renderSections(); saveState(); renderPreview();
+  UI.toast(`${chaveCidade(cidade)} (${linhas.length} ${linhas.length===1?'linha':'linhas'}) foi para a tabela ${STATE.sections.indexOf(dest)+1}.`,
+    {action:{label:'Desfazer', icon:'undo', fn:()=>loadStateFromJSON(antes)}});
+  const el = document.querySelector(`[data-section-id="${dest.id}"]`); if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+/* ---------- foco e realce ---------- */
+function focarLinha(sectionId, entryId, campo){
+  if (!entryId) return;
+  requestAnimationFrame(()=>{
+    const lin = document.querySelector(`.lin[data-entry-id="${entryId}"]`); if(!lin) return;
+    lin.scrollIntoView({block:'center', behavior:'smooth'});
+    const el = campo ? lin.querySelector(`[data-foco^="${entryId}|${campo}"]`) : lin.querySelector('input,textarea,select');
+    if (el) el.focus({preventScroll:true});
+  });
+}
+function realcar(entryId){
+  requestAnimationFrame(()=>{
+    const lin = document.querySelector(`.lin[data-entry-id="${entryId}"]`); if(!lin) return;
+    const r = lin.getBoundingClientRect();
+    if (r.top < 80 || r.bottom > innerHeight) lin.scrollIntoView({block:'center', behavior:'smooth'});
+    lin.classList.remove('realce'); void lin.offsetWidth; lin.classList.add('realce');
+  });
+}
+// redesenha a tabela depois que o foco já foi para o próximo campo (e devolve o foco a ele)
+function redesenharDepois(sectionId, entryId){
+  setTimeout(()=>{
+    const ativo = document.activeElement;
+    const chave = ativo && ativo.dataset ? ativo.dataset.foco : null;
+    const pos = ativo && typeof ativo.selectionStart === 'number' ? [ativo.selectionStart, ativo.selectionEnd] : null;
+    const lin = document.querySelector(`.lin[data-entry-id="${entryId}"]`);
+    const antesTop = lin ? lin.getBoundingClientRect().top : null;
+    renderSection(sectionId);
+    if (chave){
+      const el = document.querySelector(`[data-foco="${chave}"]`);
+      if (el){ el.focus({preventScroll:true}); if (pos && el.setSelectionRange) try{ el.setSelectionRange(pos[0], pos[1]); }catch(e){} }
+    }
+    const depois = document.querySelector(`.lin[data-entry-id="${entryId}"]`);
+    if (depois && antesTop!==null && Math.abs(depois.getBoundingClientRect().top - antesTop) > 4) realcar(entryId);
+  }, 0);
+}
+function autoAltura(ta){ ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
+
+function renderSections(){
+  sortStateDates();
+  const host = document.getElementById('sectionsContainer');
+  host.innerHTML = '';
+  if (!STATE.sections.length){
+    host.innerHTML = `<div class="vazio-lista"><b>Nenhuma tabela ainda</b>Use <b style="display:inline;font-size:inherit">Nova tabela</b> para começar, ou <b style="display:inline;font-size:inherit">Puxar do calendário</b> para trazer as reuniões do calendário anual.</div>`;
+  }
+  STATE.sections.forEach((section, sIdx)=>{ host.appendChild(buildSectionElement(section, sIdx)); });
+  host.querySelectorAll('textarea').forEach(autoAltura);
+  renderNav(); atualizarResumo();
+}
+// Re-renderiza só UMA seção (sem mexer nas demais), para a tela não piscar.
+function renderSection(sectionId){
+  sortStateDates();
+  const sIdx = STATE.sections.findIndex(s => s.id === sectionId);
+  if (sIdx === -1) return;
+  const host = document.getElementById('sectionsContainer');
+  const oldWrap = host.querySelector(`[data-section-id="${sectionId}"]`);
+  const newWrap = buildSectionElement(STATE.sections[sIdx], sIdx);
+  if (oldWrap) host.replaceChild(newWrap, oldWrap); else host.appendChild(newWrap);
+  newWrap.querySelectorAll('textarea').forEach(autoAltura);
+  renderNav(); atualizarResumo();
+}
+
+function buildSectionElement(section, sIdx){
+  const def = SECTION_TYPES[section.typeKey];
+  const wrap = document.createElement('div');
+  wrap.dataset.sectionId = section.id;
+  if (typeof section.isOpen === 'undefined') section.isOpen = true;
+  wrap.className = section.isOpen ? 'section open' : 'section';
+  wrap.dataset.index = sIdx;
+  { const tc = tipoCor(section.typeKey); wrap.style.setProperty('--tb', tc[0]); wrap.style.setProperty('--tc', tc[1]); }
+
+  // arrastar a tabela pelo cabeçalho para mudar a ordem
+  const head = document.createElement('div');
+  head.className = 'section-head';
+  head.draggable = true;
+  head.addEventListener('dragstart', function(e){ dragSrcEl = wrap; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain', section.id); wrap.style.opacity='0.4'; });
+  head.addEventListener('dragend', function(){ wrap.style.opacity='1'; document.querySelectorAll('.section').forEach(el=>el.classList.remove('over')); });
+  wrap.addEventListener('dragover', function(e){ if (dragSrcEl){ e.preventDefault(); e.dataTransfer.dropEffect='move'; } });
+  wrap.addEventListener('dragenter', function(){ if (dragSrcEl && dragSrcEl!==wrap) wrap.classList.add('over'); });
+  wrap.addEventListener('dragleave', function(e){ if (!wrap.contains(e.relatedTarget)) wrap.classList.remove('over'); });
+  wrap.addEventListener('drop', function(e){
+    e.preventDefault(); e.stopPropagation();
+    if (dragSrcEl && dragSrcEl !== wrap) {
+      const fromIdx = parseInt(dragSrcEl.dataset.index), toIdx = parseInt(wrap.dataset.index);
+      const moved = STATE.sections.splice(fromIdx, 1)[0];
+      STATE.sections.splice(toIdx, 0, moved);
+      renderSections(); saveState(); renderPreview();
+    }
+    dragSrcEl = null;
+  });
+
+  const qtd = section.entries ? section.entries.length : null;
+  head.innerHTML = `
+    <div class="sh-esq">
+      <span class="drag-handle" title="Arraste para mudar a ordem das tabelas">${ICO('grip')}</span>
+      <span class="section-caret">${ICO('chevron-right')}</span>
+      <span class="sh-num">${sIdx+1}</span><span class="sh-tp" aria-hidden="true">${ICO(tipoCor(section.typeKey)[2])}</span><h3>${escapeHTML(def.label)}</h3>
+      ${qtd!==null ? `<span class="sh-cnt">${qtd} ${qtd===1?'linha':'linhas'}</span>` : ''}
+    </div>
+    <div class="sh-dir">
+      ${def.isFreeText ? '' : `<button type="button" class="sh-add" title="Acrescentar uma linha nesta tabela">${ICO('plus')}Linha</button>`}
+      <button type="button" class="sh-del" title="Excluir esta tabela">${ICO('trash')}</button>
+    </div>`;
+  const bAdd = head.querySelector('.sh-add');
+  if (bAdd) bAdd.onclick = (e)=>{ e.stopPropagation(); if(!section.isOpen){ section.isOpen=true; wrap.classList.add('open'); } addEntry(section.id); };
+  head.querySelector('.sh-del').onclick = (e)=>{ e.stopPropagation(); removeSection(section.id); };
+  head.onclick = (e)=>{
+    if (e.target.closest('button')) return;
+    section.isOpen = !section.isOpen;
+    wrap.classList.toggle('open', section.isOpen);
+    saveState(); renderNav();
+  };
+  wrap.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'section-body';
+
+  if (section.typeKey === 'coleta_reforco_caixa') {
+    const op = document.createElement('div');
+    op.className = 'sec-opcoes';
+    op.innerHTML = `<label title="As cidades ficam em duas colunas lado a lado, para ocupar menos espaço"><input type="checkbox" ${section.duasColunas === false ? '' : 'checked'}>Em duas colunas <small>(ocupa menos espaço)</small></label>`;
+    op.querySelector('input').onchange = (e)=>{ section.duasColunas = e.target.checked; saveState(); renderPreview(); renderSection(section.id); };
+    body.appendChild(op);
+  }
+  if ((section.typeKey === 'evangelizacao' || section.typeKey === 'coleta_reforco_caixa') && Array.isArray(section.ordemCidades) && section.ordemCidades.length) {
+    const av = document.createElement('div'); av.className = 'sec-ordem';
+    av.innerHTML = `As cidades estão na ordem que você escolheu. <button type="button">Voltar para a ordem alfabética</button>`;
+    av.querySelector('button').onclick = ()=>ordemAlfabetica(section.id);
+    body.appendChild(av);
+  }
+  if (section.typeKey === 'evangelizacao') {
+    const op = document.createElement('div');
+    op.className = 'sec-opcoes';
+    op.innerHTML = `
+      <label title="Desmarque para a tabela seguir logo depois das outras, sem pular folha"><input type="checkbox" data-op="novaPagina" ${section.novaPagina === false ? '' : 'checked'}>Começar numa folha só dela <small>(última folha)</small></label>
+      <label title="Dentro de cada cidade, junta as reuniões do mesmo bairro numa faixa com o nome dele"><input type="checkbox" data-op="porBairro" ${section.porBairro === false ? '' : 'checked'}>Separar por bairro <small>(campo Local)</small></label>`;
+    op.querySelectorAll('input').forEach(inp=>inp.onchange = ()=>{ section[inp.dataset.op] = inp.checked; saveState(); renderPreview(); });
+    body.appendChild(op);
+  }
+
+  if (def.isFreeText){
+    const box = document.createElement('div');
+    box.className='avisos-box';
+    const ta = document.createElement('textarea');
+    ta.placeholder = "Um aviso por linha. Ex:\n(COLETAS) - Durante o mês de novembro...\n(CAMPO MOURÃO) - No dia 30/11...";
+    ta.value = section.text || "";
+    ta.oninput = ()=>{ section.text = ta.value; saveState(); renderPreview(); };
+    box.appendChild(ta);
+    body.appendChild(box);
+  } else {
+    const temOutra = STATE.sections.some(s => s.typeKey === section.typeKey && s.id !== section.id);
+    let grupo = null, lastCidade = null, n = 0;
+    const novoGrupo = ()=>{ grupo = document.createElement('div'); grupo.className = 'linhas'; body.appendChild(grupo); n = 0; };
+    const porCid = section.typeKey === 'evangelizacao' || section.typeKey === 'coleta_reforco_caixa';
+    if (!porCid) novoGrupo();
+    section.entries.forEach((entry)=>{
+      if (porCid) {
+        const cid = (entry.data.cidade || '').trim() || 'Sem cidade informada';
+        if (cid !== lastCidade) {
+          lastCidade = cid;
+          const nomeReal = (entry.data.cidade || '').trim();
+          const qtdCid = section.entries.filter(e=>(e.data.cidade||'').trim()===nomeReal).length;
+          const ch = document.createElement('div'); ch.className = 'city-group-header';
+          ch.innerHTML = `<span class="cg-nome">${ICO('pin')}${escapeHTML(cid.toUpperCase())}<em>${qtdCid}</em></span>
+            <span class="cg-acoes"><button type="button" class="cg-ren" title="Mudar o nome desta cidade em todas as linhas">${ICO('edit')}Renomear</button><button type="button" class="cg-add" title="Acrescentar uma reunião nesta cidade">${ICO('plus')}Linha</button></span>`;
+          if (section.typeKey === 'coleta_reforco_caixa' && section.duasColunas !== false && nomeReal) {
+            const chave = nomeReal.toUpperCase(), atual = (section.ladoCidade||{})[chave] || '';
+            const sel = document.createElement('span'); sel.className = 'cg-lado'; sel.title = 'Em qual coluna esta cidade fica na lista';
+            sel.innerHTML = 'Coluna:' + [['','Auto'],['esq','Esquerda'],['dir','Direita']].map(([v,t])=>`<button type="button" data-lado="${v}" class="${v===atual?'on':''}">${t}</button>`).join('');
+            sel.querySelectorAll('button').forEach(b=>b.onclick = ()=>{
+              section.ladoCidade = section.ladoCidade || {};
+              if (b.dataset.lado) section.ladoCidade[chave] = b.dataset.lado; else delete section.ladoCidade[chave];
+              sel.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b));
+              saveState(); renderPreview();
+            });
+            ch.querySelector('.cg-acoes').prepend(sel);
+          }
+          const extra = document.createElement('span'); extra.className = 'cg-ord';
+          extra.innerHTML = `<button type="button" class="cg-up" title="Subir esta cidade">${ICO('chevron-up')}</button><button type="button" class="cg-dn" title="Descer esta cidade">${ICO('chevron-down')}</button><button type="button" class="cg-mov" title="Mover a cidade inteira para outra tabela de ${escapeAttr(SECTION_TYPES[section.typeKey].label)}">${ICO('move')}Mover</button>`;
+          extra.querySelector('.cg-up').onclick = ()=>moverCidadeOrdem(section.id, nomeReal, -1);
+          extra.querySelector('.cg-dn').onclick = ()=>moverCidadeOrdem(section.id, nomeReal, +1);
+          extra.querySelector('.cg-mov').onclick = ()=>passarCidade(section.id, nomeReal);
+          ch.querySelector('.cg-acoes').prepend(extra);
+          ch.querySelector('.cg-add').onclick = ()=>addEntry(section.id, null, nomeReal);
+          ch.querySelector('.cg-ren').onclick = ()=>renomearCidade(section.id, nomeReal);
+          body.appendChild(ch); novoGrupo();
+        }
+      }
+      grupo.appendChild(linhaEl(section, def, entry, n===0, temOutra));
+      n++;
+    });
+    if (!section.entries.length){
+      const v = document.createElement('div'); v.className='muted'; v.style.padding='4px 2px 2px';
+      v.textContent = 'Nenhuma linha ainda.'; body.appendChild(v);
+    }
+    const pe = document.createElement('div'); pe.className = 'sec-pe';
+    if (porCid){
+      pe.innerHTML = `<button type="button">${ICO('pin')}Acrescentar outra cidade</button>`;
+      pe.querySelector('button').onclick = ()=>novaCidade(section.id);
+    } else {
+      pe.innerHTML = `<button type="button">${ICO('plus')}Acrescentar linha</button>`;
+      pe.querySelector('button').onclick = ()=>addEntry(section.id);
+    }
+    body.appendChild(pe);
+  }
+  wrap.appendChild(body);
+  return wrap;
+}
+
+// uma linha da tabela, com todos os campos à vista
+function linhaEl(section, def, entry, primeira, temOutra){
+  const lin = document.createElement('div');
+  lin.className = 'lin g-' + (GRUPO_LIN[section.typeKey] || 'simp') + (primeira ? ' lin-1' : '');
+  lin.dataset.entryId = entry.id;
+  const sid = section.id;
+  const atualizar = ()=>{ saveState(); renderPreview(); };
+
+  const princ = (def.fields.find(f=>!['data','hora','cidade'].includes(f.key) && f.type!=='list' && f.type!=='tags') || {}).key;
+  def.fields.forEach(f=>{
+    if ((section.typeKey==='evangelizacao' || section.typeKey==='coleta_reforco_caixa') && f.key==='cidade') return; // a cidade fica no cabeçalho do grupo
+    const c = document.createElement('div');
+    c.className = 'c c-' + f.key + (f.key===princ ? ' c-princ' : (['data','hora'].includes(f.key) ? '' : ' c-extra'));
+    const lab = document.createElement('label');
+    lab.textContent = f.label.replace(/ \(ex:.*\)$/i,'');
+    c.appendChild(lab);
+    const chave = entry.id + '|' + f.key;
+
+    if (f.type==='list'){
+      const box = document.createElement('div'); box.className = 'multi';
+      entry.data[f.key].forEach((val, idx)=>{
+        const mi = document.createElement('div'); mi.className = 'mi';
+        const inp = document.createElement('input'); inp.type='text'; inp.value = val;
+        inp.placeholder = f.itemLabel + (entry.data[f.key].length>1 ? ' ' + (idx+1) : '');
+        inp.setAttribute('aria-label', f.itemLabel + ' ' + (idx+1)); inp.dataset.foco = chave + '|' + idx;
+        inp.oninput = ()=>{ entry.data[f.key][idx] = inp.value; atualizar(); };
+        inp.onchange = ()=>{ const v = formatarTextoCapitalizado(inp.value); if (v!==inp.value){ inp.value = v; } entry.data[f.key][idx] = v; atualizar(); };
+        inp.onkeydown = (e)=>{ if (e.key==='Enter'){ e.preventDefault(); inp.onchange(); addListItem(sid, entry.id, f.key); } };
+        mi.appendChild(inp);
+        const total = entry.data[f.key].length, ultimo = idx === total - 1;
+        if (total > 1){
+          const x = document.createElement('button'); x.type='button'; x.innerHTML = ICO('x'); x.title = 'Tirar ' + f.itemLabel.toLowerCase();
+          x.onclick = ()=>removeListItem(sid, entry.id, f.key, idx);
+          mi.appendChild(x);
+        }
+        // "+" ao lado do último nome (ou Enter no campo) acrescenta mais um
+        if (ultimo && (!f.maxItems || total < f.maxItems)){
+          const mais = document.createElement('button'); mais.type='button'; mais.className='mais';
+          mais.innerHTML = ICO('plus'); mais.title = 'Acrescentar ' + f.itemLabel.toLowerCase() + ' (ou aperte Enter no campo)';
+          mais.onclick = ()=>addListItem(sid, entry.id, f.key);
+          mi.appendChild(mais);
+        } else {
+          const sp = document.createElement('span'); sp.style.cssText = 'width:28px;flex-shrink:0'; mi.appendChild(sp);
+        }
+        box.appendChild(mi);
+      });
+      c.appendChild(box);
+    } else if (f.type==='tags'){
+      let tg = entry.data[f.key];
+      if (!tg) tg = { chips: [], texto: "" };
+      if (Array.isArray(tg)) tg = { chips: tg, texto: "" };
+      entry.data[f.key] = tg;
+      const conv = document.createElement('div'); conv.className = 'conv';
+      const pills = document.createElement('span'); pills.style.display='contents';
+      const desenharPills = ()=>{
+        pills.innerHTML = tg.chips.length
+          ? tg.chips.map(code=>{ const cg = STATE.cargos.find(x=>x.code===code); const ast = !cg || cg.useAsterisk !== false ? '*' : ''; return `<span class="pill" title="${escapeAttr(cg?cg.label:'')}">${escapeHTML(ast+code)}</span>`; }).join('')
+          : '<span class="pill vazio">nenhum cargo</span>';
+      };
+      desenharPills();
+      conv.appendChild(pills);
+      const esc = document.createElement('button'); esc.type='button'; esc.className='esc';
+      esc.innerHTML = ICO('users') + 'Escolher';
+      conv.appendChild(esc);
+      const outros = document.createElement('input'); outros.type='text'; outros.className='outros';
+      outros.placeholder = 'Outros convocados (ex: Organistas, Irmão João)'; outros.value = tg.texto || '';
+      outros.dataset.foco = chave + '|outros';
+      outros.oninput = ()=>{ tg.texto = outros.value; atualizar(); };
+      outros.onchange = ()=>{ const v = formatarTextoCapitalizado(outros.value); outros.value = v; tg.texto = v; atualizar(); };
+      conv.appendChild(outros);
+      c.appendChild(conv);
+      const painel = document.createElement('div'); painel.className = 'conv-painel' + (CONV_ABERTO.has(entry.id) ? ' aberto' : '');
+      STATE.cargos.forEach(cg=>{
+        const b = document.createElement('button'); b.type='button';
+        b.textContent = (cg.useAsterisk !== false ? '*' : '') + cg.code; b.title = cg.label;
+        b.classList.toggle('on', tg.chips.includes(cg.code));
+        b.onclick = ()=>{
+          const i = tg.chips.indexOf(cg.code);
+          if (i>=0) tg.chips.splice(i,1); else tg.chips.push(cg.code);
+          b.classList.toggle('on', i<0); desenharPills(); atualizar();
+        };
+        painel.appendChild(b);
+      });
+      if (!STATE.cargos.length) painel.innerHTML = '<span class="muted">Cadastre os cargos em Configurações › Legenda de cargos.</span>';
+      esc.onclick = ()=>{ const ab = painel.classList.toggle('aberto'); if (ab) CONV_ABERTO.add(entry.id); else CONV_ABERTO.delete(entry.id); esc.innerHTML = ICO(ab?'check':'users') + (ab?'Pronto':'Escolher'); };
+      if (CONV_ABERTO.has(entry.id)) esc.innerHTML = ICO('check') + 'Pronto';
+      c.appendChild(painel);
+    } else if (f.type==='select'){
+      const sel = document.createElement('select'); sel.dataset.foco = chave;
+      sel.innerHTML = '<option value="">Escolha…</option>' + (f.options||[]).map(o=>`<option>${escapeHTML(o)}</option>`).join('');
+      sel.value = entry.data[f.key] || '';
+      sel.onchange = ()=>{ entry.data[f.key] = sel.value; atualizar(); };
+      c.appendChild(sel);
+    } else if (f.type==='textarea'){
+      const ta = document.createElement('textarea'); ta.rows = 1; ta.dataset.foco = chave;
+      ta.value = entry.data[f.key] || '';
+      ta.placeholder = f.key==='evento' ? 'Nome da reunião' : '';
+      ta.oninput = ()=>{ entry.data[f.key] = ta.value; autoAltura(ta); atualizar(); };
+      ta.onchange = ()=>{ const v = formatarTextoCapitalizado(ta.value); ta.value = v; entry.data[f.key] = v; autoAltura(ta); atualizar(); };
+      c.appendChild(ta);
+    } else if (f.type==='date'){
+      const dt = document.createElement('div'); dt.className = 'dt';
+      const inp = document.createElement('input'); inp.type='date'; inp.value = entry.data[f.key] || ''; inp.dataset.foco = chave;
+      const dow = document.createElement('span');
+      const pintar = ()=>{ const v = inp.value; dow.className = 'dow' + (v ? '' : ' vazio'); dow.textContent = v ? DIAS_SEM[new Date(v+'T12:00').getDay()] : '—'; };
+      pintar();
+      inp.oninput = pintar;
+      // a lista se reorganiza pela data só quando a pessoa sai do campo (não no meio da digitação)
+      inp.onchange = ()=>{ entry.data[f.key] = inp.value; pintar(); saveState(); renderPreview(); inp.dataset.mudou = '1'; };
+      inp.onblur = ()=>{ if (inp.dataset.mudou){ delete inp.dataset.mudou; redesenharDepois(sid, entry.id); } };
+      dt.appendChild(inp); dt.appendChild(dow);
+      c.appendChild(dt);
+    } else if (f.type==='text' && ['local','endereco','categoria'].includes(f.key)) {
+      // textos longos: quebram linha na tela para dar para ler tudo (Enter não quebra)
+      const ta = document.createElement('textarea'); ta.rows = 1; ta.className = 'ta-linha'; ta.dataset.foco = chave;
+      ta.value = entry.data[f.key] || '';
+      if (f.key==='endereco') ta.placeholder = 'Rua, nº (família)';
+      if (f.key==='local') ta.placeholder = section.typeKey==='evangelizacao' ? 'Bairro' : 'Casa de oração';
+      ta.onkeydown = (e)=>{ if (e.key==='Enter'){ e.preventDefault(); } };
+      ta.oninput = ()=>{ if (/\n/.test(ta.value)) ta.value = ta.value.replace(/\s*\n\s*/g,' '); entry.data[f.key] = ta.value; autoAltura(ta); atualizar(); };
+      ta.onchange = ()=>{ const v = formatarTextoCapitalizado(ta.value); ta.value = v; entry.data[f.key] = v; autoAltura(ta); atualizar(); };
+      c.appendChild(ta);
+    } else {
+      const inp = document.createElement('input'); inp.type = f.type; inp.value = entry.data[f.key] || ''; inp.dataset.foco = chave;
+      if (f.key==='aprox') inp.placeholder = 'ex: 40';
+      if (f.key==='anciao' && section.typeKey==='coleta_reforco_caixa') inp.placeholder = 'Ancião (opcional)';
+      if (f.key==='cidade') inp.placeholder = 'Cidade';
+      if (f.key==='endereco') inp.placeholder = 'Rua, nº (família)';
+      if (f.key==='local') inp.placeholder = section.typeKey==='evangelizacao' ? 'Bairro' : 'Casa de oração';
+      inp.oninput = ()=>{ entry.data[f.key] = inp.value; atualizar(); };
+      if (f.type==='time'){
+        inp.onchange = ()=>{ entry.data[f.key] = inp.value; atualizar(); inp.dataset.mudou = '1'; };
+        inp.onblur = ()=>{ if (inp.dataset.mudou){ delete inp.dataset.mudou; redesenharDepois(sid, entry.id); } };
+      }
+      else if (f.type==='text') inp.onchange = ()=>{
+        const v = formatarTextoCapitalizado(inp.value); inp.value = v; entry.data[f.key] = v; atualizar();
+        if (f.key==='cidade') redesenharDepois(sid, entry.id); // muda o grupo da cidade
+      };
+      c.appendChild(inp);
+    }
+    lin.appendChild(c);
+  });
+
+  const ac = document.createElement('div'); ac.className = 'lin-acoes';
+  ac.innerHTML = `<button type="button" class="dup" title="Duplicar esta linha (mesmos dados, para mudar só a data)">${ICO('copy')}</button>`
+    + (temOutra ? `<button type="button" class="mov" title="Mover para outra tabela do mesmo tipo">${ICO('move')}</button>` : '')
+    + ((section.typeKey==='evangelizacao' || section.typeKey==='coleta_reforco_caixa') ? `<button type="button" class="cid" title="Passar esta reunião para outra cidade">${ICO('pin')}</button>` : '')
+    + `<button type="button" class="del" title="Excluir esta linha">${ICO('trash')}</button>`;
+  ac.querySelector('.dup').onclick = ()=>addEntry(sid, entry.id);
+  if (temOutra) ac.querySelector('.mov').onclick = ()=>moveEntry(sid, entry.id);
+  if (ac.querySelector('.cid')) ac.querySelector('.cid').onclick = ()=>mudarCidade(sid, entry.id);
+  ac.querySelector('.del').onclick = ()=>removeEntry(sid, entry.id);
+  lin.appendChild(ac);
+  return lin;
+}
+
+function getEntrySummary(def, entry){
+  const dataVal = entry.data && entry.data.data ? entry.data.data : '';
+  let dataLabel = 'Sem data';
+  if(dataVal){
+    dataLabel = fmtDate(dataVal) + ' ' + getWeekdayAbbr(dataVal);
+  }
+
+  let textoVal = '';
+  const skipKeys = ['data','hora','tipo'];
+  for(const f of def.fields){
+    if(skipKeys.includes(f.key)) continue;
+    const val = entry.data ? entry.data[f.key] : undefined;
+    if(f.type==='list'){
+      const filled = (val||[]).filter(x=>x && x.trim());
+      if(filled.length){ textoVal = filled.join(', '); break; }
+    } else if(f.type==='tags'){
+      const tagData = val || {};
+      const chips = tagData.chips || [];
+      const extra = tagData.texto ? [tagData.texto] : [];
+      const joined = chips.concat(extra).join(', ');
+      if(joined){ textoVal = joined; break; }
+    } else {
+      if(val && String(val).trim()){ textoVal = String(val).trim().replace(/\s*\n\s*/g, ' · '); break; }
+    }
+  }
+
+  return { dataLabel, textoVal };
+}
+
+function fmtDate(d){
+  if(!d) return '-';
+  const [y,m,day] = d.split('-');
+  if(!y) return d;
+  return `${day}/${m}`;
+}
+function getWeekdayAbbr(dStr) {
+  if(!dStr) return '-';
+  const parts = dStr.split('-');
+  if(parts.length !== 3) return '-';
+  const date = new Date(Date.UTC(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])));
+  const days = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
+  return days[date.getUTCDay()] || '-';
+}
+function fmtTime(t){ return t || ''; }
+
+/* Escolhe o modelo da folha: "Atual" sai exatamente como sempre;
+   "Novo" aplica o visual preto e branco por cima (assets/lista-modelo-novo.js). */
+function buildDocumentHTML(){
+  const html = buildDocumentHTMLClassico();
+  if (window.ModeloLista) { ModeloLista.sincronizar(); if (ModeloLista.ativo() !== 'atual') return ModeloLista.aplicar(html); }
+  return html;
+}
+
+function buildDocumentHTMLClassico(){
+  sortStateDates(); 
+  const titulo = document.getElementById('meta_titulo').value || 'LISTA DE SERVIÇOS';
+  const regiao = document.getElementById('meta_regiao').value || 'CAMPO MOURÃO - PR';
+  const periodoSel = document.getElementById('meta_periodo');
+  const periodo = periodoSel ? periodoSel.value : '';
+  
+  const rodapeEsq = STATE.meta.rodape_esq || '';
+  const arrDir = Array.isArray(STATE.meta.rodape_dir) ? STATE.meta.rodape_dir : [];
+
+  let absoluteFooters = '';
+  const totalP = window.TOTAL_PAGES_ESTIMATED || 1;
+  for (let i = 0; i < totalP; i++) {
+    const txt = arrDir[i] || '';
+    if (txt.trim()) {
+      absoluteFooters += `<div class="fixed-footer-right" style="position:absolute; bottom:auto; top: calc(${i * 297 + 297}mm - 8.5mm);">${escapeHTML(txt)}</div>`;
+    }
+  }
+
+  const narrowCols = {
+    "HORA": "width:40px; max-width:40px;", 
+    "LOCAL": "width:170px; min-width:170px;",
+    "EVENTO": "width:270px; min-width:270px;"
+  };
+
+  let body = '';
+  let avisosHTML = '';
+
+  // As Reuniões de Evangelização são sempre jogadas para o final da lista,
+  // numa página à parte (o bloco de título dessa seção já força quebra de
+  // página via data-force-break), independente da ordem em que a seção foi
+  // adicionada/arrastada no formulário.
+  const orderedSections = [
+    ...STATE.sections.filter(s => s.typeKey !== 'evangelizacao'),
+    ...STATE.sections.filter(s => s.typeKey === 'evangelizacao')
+  ];
+
+  orderedSections.forEach(section=>{
+    const def = SECTION_TYPES[section.typeKey];
+    
+    if(def.isFreeText){
+      const lines = (section.text||'').split('\n').filter(l=>l.trim().length);
+      if(!lines.length) return;
+      
+      body += `<div class="table-wrapper"><table>
+        <thead>
+          <tr><th class="table-title avisos-title">${escapeHTML(def.label.toUpperCase())}</th></tr>
+        </thead>
+        <tbody>
+          <tr><td style="text-align:left; padding:4px 6px; word-break: break-word; overflow-wrap: break-word;">`;
+      
+      lines.forEach(l=>{
+        // Linhas decorativas feitas só de "=" e "-" (usadas como separador visual)
+        // quebram de formas diferentes em cada navegador, porque a quebra de uma
+        // "palavra" gigante sem espaços depende da métrica de fonte de cada um.
+        // Por isso são renderizadas como uma linha (<hr>) de verdade, com largura
+        // fixa em CSS — isso fica idêntico em qualquer navegador/impressora.
+        if (/^[=\-]{12,}$/.test(l.trim())) {
+          body += `<hr class="aviso-divider">`;
+        } else {
+          body += `<p style="margin:2px 0; font-size:12px; font-weight:normal;">${escapeHTML(l)}</p>`;
+        }
+      });
+      
+      body += `</td></tr></tbody></table></div>`;
+      return;
+    }
+
+    if(section.typeKey === 'evangelizacao'){
+      if(!section.entries.length) return;
+
+      // Colunas exibidas na tabela (a "Cidade" não vira coluna: ela vira o
+      // cabeçalho de cada bloco, agrupando as reuniões daquela cidade).
+      // Por bairro (padrão): dentro de cada cidade, o Local (bairro) vira uma faixa que agrupa
+      // as reuniões dele; a coluna Local sai e os obreiros ficam numa coluna só.
+      const porBairro = section.porBairro !== false;
+      const displayFields = def.fields.filter(f=>f.key!=='cidade' && !(porBairro && f.key==='local'));
+
+      const listFieldsCid = displayFields.filter(f=>f.type==='list');
+      const maxCountsCid = {};
+      listFieldsCid.forEach(f=>{
+        let max = 1;
+        section.entries.forEach(entry=>{
+          const filled = (entry.data[f.key]||[]).filter(x=>x && x.trim());
+          max = Math.max(max, filled.length || 1);
+        });
+        maxCountsCid[f.key] = (porBairro && f.key==='atende') ? 1 : max;
+      });
+
+      let totalColsCid = 0;
+      displayFields.forEach(f=>{
+        if(f.type==='list') totalColsCid += maxCountsCid[f.key];
+        else if(f.type==='date') totalColsCid += 2;
+        else totalColsCid += 1;
+      });
+
+      // Colspan da barra de cidade: as 3 primeiras colunas visuais
+      // (Data, Hora, Local) mescladas numa célula só, e o restante
+      // (Endereço + Atende) na célula seguinte, do tamanho que sobrar.
+      let colsCidadeFirst3 = 0;
+      displayFields.slice(0, 3).forEach(f=>{
+        if(f.type==='list') colsCidadeFirst3 += maxCountsCid[f.key];
+        else if(f.type==='date') colsCidadeFirst3 += 2;
+        else colsCidadeFirst3 += 1;
+      });
+      const colsCidadeRest = totalColsCid - colsCidadeFirst3;
+
+      // Agrupa as entradas por cidade preservando a ordem cronológica já
+      // aplicada por sortStateDates() dentro de cada grupo; os GRUPOS em si
+      // são ordenados alfabeticamente (sem alterar o array em STATE, então
+      // digitar não reordena o formulário nem pisca a pré-visualização).
+      const groupsMap = new Map();
+      section.entries.forEach(entry=>{
+        const cidadeRaw = (entry.data.cidade || '').trim();
+        const cidadeKey = cidadeRaw || 'SEM CIDADE INFORMADA';
+        if(!groupsMap.has(cidadeKey)) groupsMap.set(cidadeKey, []);
+        groupsMap.get(cidadeKey).push(entry);
+      });
+      const groups = Array.from(groupsMap.entries())
+        .map(([cidade, entries])=>({cidade, entries}))
+        .sort((a,b)=> compararCidades(section)(a.cidade, b.cidade));
+      // bairro: sem diferenciar ponto, maiúscula, acento, "Jardim"/"Jd", "Parque"/"Pq", "Conjunto"/"Cj";
+      // bairros na ordem da 1ª reunião de cada um; dentro do bairro, por data e hora
+      const chLoc = e => (e.data.local||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+        .replace(/\./g,' ').replace(/^jardim\b/,'jd').replace(/^parque\b/,'pq').replace(/^conjunto\b/,'cj').replace(/\s+/g,' ').trim();
+      if (porBairro) groups.forEach(g=>{
+        const dh = e => String(e.data.data||'9999') + ' ' + String(e.data.hora||'');
+        const pri = new Map(); g.entries.forEach(e=>{ const k=chLoc(e); if(!pri.has(k) || dh(e)<pri.get(k)) pri.set(k, dh(e)); });
+        g.entries = g.entries.slice().sort((a,b)=> pri.get(chLoc(a)).localeCompare(pri.get(chLoc(b))) || chLoc(a).localeCompare(chLoc(b)) || dh(a).localeCompare(dh(b)));
+        // nome mostrado: a grafia mais completa (ex.: "Jd. Albuquerque" em vez de "Jd Albuquerque")
+        g.nomeLoc = new Map(); g.entries.forEach(e=>{ const k=chLoc(e), n=(e.data.local||'').trim(); const at=g.nomeLoc.get(k); if(!at || n.length>at.length) g.nomeLoc.set(k,n); });
+      });
+
+      let colHeaderRowCid = `<tr>`;
+      displayFields.forEach(f=>{
+        if(f.type==='list'){
+          const n = maxCountsCid[f.key];
+          const label = f.label.toUpperCase().replace(/\s*\(OPCIONAL\)/,'').replace(/\s*\(MÁX\.\s*\d+\)/,'');
+          colHeaderRowCid += `<th colspan="${n}">${escapeHTML(label)}</th>`;
+        } else if(f.type==='date') {
+          colHeaderRowCid += `<th colspan="2" style="width:65px; max-width:65px;">DATA</th>`;
+        } else {
+          const label = f.label.replace(/\s*\(opcional\)/i,'').toUpperCase();
+          colHeaderRowCid += `<th style="${narrowCols[label]||''}">${escapeHTML(label)}</th>`;
+        }
+      });
+      colHeaderRowCid += `</tr>`;
+
+      // O título geral "REUNIÕES DE EVANGELIZAÇÃO" vira um bloco PRÓPRIO,
+      // separado das tabelas de cidade, para conseguir ter um espaço real
+      // (margem) entre ele e a primeira barra de cidade — coisa que não dá
+      // pra fazer com padding quando os dois estão dentro da mesma tabela.
+      body += `<div class="section-title-block${section.novaPagina === false ? ' sem-quebra' : ''}"${section.novaPagina === false ? ' data-keep-next="true"' : ' data-force-break="true"'}><table><thead><tr><th colspan="${totalColsCid}" class="table-title">${escapeHTML(def.label.toUpperCase())}</th></tr></thead></table></div>`;
+
+      groups.forEach((g, gIdx)=>{
+        let theadHtml = '';
+        // Os blocos de cidade começam direto pela barra com o nome da
+        // cidade, igual no impresso; o título geral já foi emitido acima.
+        theadHtml += `<tr><th colspan="${colsCidadeFirst3}" class="table-title-cidade">${escapeHTML(g.cidade.toUpperCase())}</th><th colspan="${colsCidadeRest}" class="table-title-cidade-rest"></th></tr>`;
+        theadHtml += colHeaderRowCid;
+
+        let rowsHtml = '';
+        g.entries.forEach((entry, ei)=>{
+          if(porBairro && (ei===0 || chLoc(g.entries[ei-1])!==chLoc(entry))){
+            const lc = escapeHTML(g.nomeLoc.get(chLoc(entry)) || 'Local não informado');
+            rowsHtml += `<tr class="ev-loc${ei===0?' ev-loc-1':''}"><td colspan="${totalColsCid}"><span class="ev-bairro">${lc}</span></td></tr>`;
+          }
+          rowsHtml += '<tr>';
+          displayFields.forEach(f=>{
+            if(f.type==='list'){
+              const n = maxCountsCid[f.key];
+              const vals = (entry.data[f.key]||[]).filter(x=>x && x.trim());
+              if(porBairro && f.key==='atende'){
+                rowsHtml += `<td class="ev-atende">${vals.length ? vals.map(escapeHTML).join(' · ') : '-'}</td>`;
+              } else {
+                rowsHtml += celulasAtende(vals, n);
+              }
+            } else if(f.type==='date'){
+              rowsHtml += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data[f.key])}</td>`;
+              rowsHtml += `<td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data[f.key])}</td>`;
+            } else if(f.type==='time'){
+              rowsHtml += `<td>${fmtTime(entry.data[f.key]) || '-'}</td>`;
+            } else if(f.key === 'endereco'){
+              let strEndereco = entry.data[f.key] || '';
+              let formatedEndereco = escapeHTML(strEndereco).replace(/\s*\(/g, '<br>(');
+              rowsHtml += `<td${porBairro ? ' class="ev-end"' : ''} style="line-height: 1.3;">${formatedEndereco || '-'}</td>`;
+            } else {
+              rowsHtml += `<td>${escapeHTML(entry.data[f.key]||'') || '-'}</td>`;
+            }
+          });
+          rowsHtml += '</tr>';
+        });
+
+        body += `<div class="table-wrapper cidade-frame"><table><thead>${theadHtml}</thead><tbody>${rowsHtml}</tbody></table></div>`;
+      });
+
+      return;
+    }
+
+    if(!section.entries.length) return;
+
+    // Coletas para Reforço de Caixa: separadas por cidade (barra com o nome da
+    // cidade, como na Evangelização) e Atende como nos Batismos. Sem o nome do
+    // ancião, só os diáconos aparecem (ocupando todo o Atende).
+    if(section.typeKey === 'coleta_reforco_caixa'){
+      const temCidade = section.entries.some(e=>(e.data.cidade||'').trim());
+      // colunas de Atende = o maior nº de nomes numa linha (ancião, se tiver, + diáconos)
+      // colunas de Atende: a do ancião (só se alguma coleta tiver ancião) + as dos diáconos
+      const temAnc = section.entries.some(e=>(e.data.anciao||'').trim());
+      let nDc = 0;
+      section.entries.forEach(e=>{ nDc = Math.max(nDc, (e.data.diaconos||[]).filter(x=>x && x.trim()).length); });
+      const nAt = Math.max(1, (temAnc ? 1 : 0) + nDc);
+      const total = 2 + 1 + 1 + nAt;
+      const duas = section.duasColunas !== false;
+      const cab = `<tr><th colspan="2" style="width:65px; max-width:65px;">DATA</th><th style="${narrowCols['HORA']}">HORA</th><th style="${narrowCols['LOCAL']}">LOCAL</th><th colspan="${nAt}">ATENDE</th></tr>`;
+      const linha = (entry)=>{
+        let r = '<tr>';
+        r += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data.data)}</td><td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data.data)}</td>`;
+        r += `<td>${fmtTime(entry.data.hora) || '-'}</td>`;
+        r += `<td>${escapeHTML(entry.data.local||'') || '-'}</td>`;
+        const anc = (entry.data.anciao||'').trim();
+        const dcs = (entry.data.diaconos||[]).filter(x=>x && x.trim());
+        if (!anc && !dcs.length) r += celulasAtende([], nAt);
+        else if (temAnc){
+          // ancião sempre na 1ª coluna (em branco se não tiver); diáconos alinhados depois
+          const nd = nAt - 1;
+          if (!dcs.length) r += celulasAtende([anc], nAt);
+          else r += `<td>${escapeHTML(anc)}</td>` + celulasAtende(dcs, nd);
+        } else r += celulasAtende(dcs, nAt);
+        return r + '</tr>';
+      };
+      if (!temCidade){
+        body += `<div class="table-wrapper"><table><thead><tr><th colspan="${total}" class="table-title">${escapeHTML(def.label.toUpperCase())}</th></tr>${cab}</thead><tbody>${section.entries.map(linha).join('')}</tbody></table></div>`;
+        return;
+      }
+      const gm = new Map();
+      section.entries.forEach(e=>{ const c = (e.data.cidade||'').trim() || 'SEM CIDADE INFORMADA'; if(!gm.has(c)) gm.set(c, []); gm.get(c).push(e); });
+      const grupos = Array.from(gm.entries()).sort((a,b)=>compararCidades(section)(a[0], b[0]));
+      // título da tabela num bloco próprio que não fica sozinho no pé da página (sem pular folha)
+      body += `<div class="section-title-block sem-quebra" data-keep-next="true"><table><thead><tr><th colspan="${total}" class="table-title">${escapeHTML(def.label.toUpperCase())}</th></tr></thead></table></div>`;
+      // em duas colunas, larguras fixas: as tabelas das duas colunas ficam alinhadas
+      const colg = `<colgroup><col style="width:11%"><col style="width:9.5%"><col style="width:11%"><col style="width:27.5%">${Array.from({length:nAt},()=>`<col style="width:${(41/nAt).toFixed(2)}%">`).join('')}</colgroup>`;
+      const tabCidade = ([cidade, ents])=>{
+        const th = `<tr><th colspan="4" class="table-title-cidade">${escapeHTML(cidade.toUpperCase())}</th><th colspan="${nAt}" class="table-title-cidade-rest"></th></tr>`;
+        return `<div class="table-wrapper cidade-frame"><table>${duas && grupos.length > 1 ? colg : ''}<thead>${th}${cab}</thead><tbody>${ents.map(linha).join('')}</tbody></table></div>`;
+      };
+      if (duas && grupos.length > 1){
+        // Duas colunas lado a lado: as cidades são divididas para as duas colunas
+        // ficarem com altura parecida (pelo nº de linhas), mantendo a ordem alfabética.
+        const peso = g => g[1].length + 2.2;
+        const lado = section.ladoCidade || {};
+        const ladoDe = g => lado[g[0].toUpperCase()];
+        let esq, dir;
+        if (!grupos.some(ladoDe)) {
+          // automático: corta a lista (em ordem alfabética) onde as colunas ficam mais parecidas
+          const tot = grupos.reduce((a,g)=>a+peso(g),0);
+          let melhor = 1, melhorMax = Infinity, acc = 0;
+          for (let i=1; i<grupos.length; i++){
+            acc += peso(grupos[i-1]);
+            const mx = Math.max(acc, tot-acc);
+            if (mx < melhorMax){ melhorMax = mx; melhor = i; }
+          }
+          esq = grupos.slice(0,melhor); dir = grupos.slice(melhor);
+        } else {
+          // cidades com lado escolhido vão para ele; as outras completam a coluna mais baixa
+          esq = grupos.filter(g=>ladoDe(g)==='esq'); dir = grupos.filter(g=>ladoDe(g)==='dir');
+          let hE = esq.reduce((a,g)=>a+peso(g),0), hD = dir.reduce((a,g)=>a+peso(g),0);
+          grupos.filter(g=>!ladoDe(g)).sort((a,b)=>peso(b)-peso(a)).forEach(g=>{
+            if (hE <= hD){ esq.push(g); hE += peso(g); } else { dir.push(g); hD += peso(g); }
+          });
+          const alfa = (a,b)=>compararCidades(section)(a[0], b[0]);
+          esq.sort(alfa); dir.sort(alfa);
+        }
+        body += `<div class="col2"><div class="col2-c">${esq.map(tabCidade).join('')}</div><div class="col2-c">${dir.map(tabCidade).join('')}</div></div>`;
+      } else {
+        grupos.forEach(g=>{ body += tabCidade(g); });
+      }
+      return;
+    }
+
+    if(section.typeKey === 'reuniaodiversa_cozinha'){
+      // Agrupa só a coluna DATA (rowspan): cada refeição continua na sua
+      // própria linha, com hora/refeição/participantes/evento separados;
+      // só a célula de Data (e o dia da semana) é compartilhada entre as
+      // linhas do mesmo dia, em vez de repetir a data em cada uma.
+      const gruposMap = new Map();
+      const ordemGrupos = [];
+      section.entries.forEach(entry=>{
+        const chave = entry.data.data || '';
+        if(!gruposMap.has(chave)){
+          gruposMap.set(chave, { data: entry.data.data, itens: [] });
+          ordemGrupos.push(chave);
+        }
+        gruposMap.get(chave).itens.push({
+          hora: entry.data.hora,
+          tipo: entry.data.tipo,
+          aprox: entry.data.aprox,
+          evento: entry.data.evento
+        });
+      });
+      const gruposCozinha = ordemGrupos.map(k=>gruposMap.get(k));
+
+      const theadHtmlCozinha = `<tr><th colspan="6" class="table-title">${escapeHTML(def.label.toUpperCase())}</th></tr>
+        <tr>
+          <th colspan="2" style="width:65px; max-width:65px;">DATA</th>
+          <th style="${narrowCols['HORA']}">HORA</th>
+          <th>REFEIÇÃO</th>
+          <th>PARTICIPANTES</th>
+          <th>EVENTO</th>
+        </tr>`;
+
+      // Calcula, para cada dia (grupo), como a coluna PARTICIPANTES deve ser
+      // mesclada: se o usuário deixar as primeiras linhas em branco e só
+      // preencher a última, essas linhas em branco se juntam (rowspan) com
+      // a linha preenchida, mostrando o valor uma única vez.
+      function calcularPlanoParticipantes(itens){
+        const n = itens.length;
+        const plano = new Array(n);
+        let i = 0;
+        while(i < n){
+          const startI = i;
+          while(i < n && !(itens[i].aprox && String(itens[i].aprox).trim() !== '')) i++;
+          if(i < n){
+            const rowspan = i - startI + 1;
+            plano[startI] = { rowspan, valor: itens[i].aprox };
+            for(let j = startI + 1; j <= i; j++) plano[j] = 'skip';
+            i++;
+          } else {
+            for(let j = startI; j < n; j++) plano[j] = { rowspan: 1, valor: '' };
+            i = n;
+          }
+        }
+        return plano;
+      }
+
+      let rowsHtmlCozinha = '';
+      gruposCozinha.forEach(g=>{
+        const n = g.itens.length;
+        const planoParticipantes = calcularPlanoParticipantes(g.itens);
+        g.itens.forEach((it, i)=>{
+          rowsHtmlCozinha += '<tr>';
+          if(i === 0){
+            rowsHtmlCozinha += `<td rowspan="${n}" style="width:10px; max-width:10px;">${fmtDate(g.data)}</td>`;
+            rowsHtmlCozinha += `<td rowspan="${n}" style="width:6px; max-width:6px;">${getWeekdayAbbr(g.data)}</td>`;
+          }
+          rowsHtmlCozinha += `<td>${fmtTime(it.hora) || '-'}</td>`;
+          rowsHtmlCozinha += `<td>${escapeHTML(it.tipo||'') || '-'}</td>`;
+          if(planoParticipantes[i] !== 'skip'){
+            const p = planoParticipantes[i];
+            rowsHtmlCozinha += `<td rowspan="${p.rowspan}">${escapeHTML(p.valor||'') || '-'}</td>`;
+          }
+          rowsHtmlCozinha += `<td style="text-align:left; vertical-align:middle;">${escapeHTML(it.evento||'').replace(/\n/g, '<br>') || '-'}</td>`;
+          rowsHtmlCozinha += '</tr>';
+        });
+      });
+
+      body += `<div class="table-wrapper"><table><thead>${theadHtmlCozinha}</thead><tbody>${rowsHtmlCozinha}</tbody></table></div>`;
+      return;
+    }
+
+    const listFields = def.fields.filter(f=>f.type==='list');
+    const maxCounts = {};
+    listFields.forEach(f=>{
+      let max = 1;
+      section.entries.forEach(entry=>{
+        const filled = (entry.data[f.key]||[]).filter(x=>x && x.trim());
+        max = Math.max(max, filled.length || 1);
+      });
+      maxCounts[f.key] = max;
+    });
+
+    let totalCols = 0;
+    def.fields.forEach(f=>{
+      if(f.type==='list') totalCols += maxCounts[f.key];
+      else if(f.type==='date') totalCols += 2; 
+      else totalCols += 1;
+    });
+
+    let theadHtml = `<tr><th colspan="${totalCols}" class="table-title">${escapeHTML(def.label.toUpperCase())}</th></tr>`;
+
+    if(section.typeKey === 'batismo' || section.typeKey === 'batissimo' || section.typeKey === 'coleta_reforco_caixa') {
+      const atendeColspan = 1 + (maxCounts['diaconos'] || 1);
+      theadHtml += `<tr>
+                      <th colspan="2" style="width:65px; max-width:65px;">DATA</th>
+                      <th style="${narrowCols['HORA']}">HORA</th>
+                      <th style="${narrowCols['LOCAL']}">LOCAL</th>
+                      <th colspan="${atendeColspan}">ATENDE</th>
+                    </tr>`;
+    } else {
+      theadHtml += `<tr>`;
+      def.fields.forEach(f=>{
+        if(f.type==='list'){
+          const n = maxCounts[f.key];
+          const label = f.label.toUpperCase().replace(/\s*\(OPCIONAL\)/,'').replace(/\s*\(MÁX\.\s*\d+\)/,'');
+          theadHtml += `<th colspan="${n}">${escapeHTML(label)}</th>`;
+        } else if(f.type==='date') {
+          theadHtml += `<th colspan="2" style="width:65px; max-width:65px;">DATA</th>`;
+        } else {
+          const label = f.label.replace(/\s*\(opcional\)/i,'').toUpperCase();
+          theadHtml += `<th style="${narrowCols[label]||''}">${escapeHTML(label)}</th>`;
+        }
+      });
+      theadHtml += `</tr>`;
+    }
+
+    body += `<div class="table-wrapper"><table><thead>${theadHtml}</thead><tbody>`;
+    
+    section.entries.forEach(entry=>{
+      body += '<tr>';
+      const isBatismo = (section.typeKey === 'batismo' || section.typeKey === 'batissimo' || section.typeKey === 'coleta_reforco_caixa');
+      const diaconosVaziosBatismo = isBatismo && !((entry.data['diaconos']||[]).filter(x=>x && x.trim()).length);
+      def.fields.forEach(f=>{
+        // (o Ancião fica sempre na sua coluna, mesmo sem diácono — alinhado com as outras linhas)
+        if(f.type==='list'){
+          const n = maxCounts[f.key];
+          const vals = (entry.data[f.key]||[]).filter(x=>x && x.trim());
+          const isDiaconosBatismo = isBatismo && f.key === 'diaconos';
+          if(isDiaconosBatismo){
+            // diáconos alinhados depois do ancião; colunas que sobram: uma célula só, sem divisões
+            if (!vals.length) body += `<td class="at-vazio"${n>1 ? ` colspan="${n}"` : ''}></td>`;
+            else body += celulasAtende(vals, n);
+          } else {
+            body += celulasAtende(vals, n);
+          }
+        } else if(f.type==='tags'){
+          let tagData = entry.data[f.key];
+          if (!tagData) tagData = { chips: [], texto: "" };
+          if (Array.isArray(tagData)) tagData = { chips: tagData, texto: "" };
+          
+          let arr = [];
+          
+          if (tagData.chips && tagData.chips.length) {
+            arr = tagData.chips.map(code => {
+              const cObj = STATE.cargos.find(x => x.code === code);
+              const prefix = (cObj && cObj.useAsterisk === false) ? '' : '*';
+              return `<i>${prefix}${escapeHTML(code)}</i>`;
+            });
+          }
+          
+          if (tagData.texto && tagData.texto.trim()) {
+            arr.push(escapeHTML(tagData.texto.trim()));
+          }
+          
+          if(!arr.length){
+            body += `<td>-</td>`;
+          } else {
+            body += `<td>${arr.join(', ')}</td>`;
+          }
+        } else if(f.type==='date'){
+          body += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data[f.key])}</td>`;
+          body += `<td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data[f.key])}</td>`;
+        } else if(f.type==='time'){
+          body += `<td>${fmtTime(entry.data[f.key]) || '-'}</td>`;
+        } else if (f.key === 'evento') {
+          const eventoHtml = escapeHTML(entry.data[f.key]||'').replace(/\n/g, '<br>');
+          body += `<td style="text-align:left; vertical-align:middle;">${eventoHtml || '-'}</td>`;
+          
+        } else if (f.key === 'local' && section.typeKey === 'reuniaodiversa') {
+          let strLocal = entry.data[f.key] || '';
+          let formatedLocal = escapeHTML(strLocal).replace(/\s*\(/g, '<br>(');
+          body += `<td style="line-height: 1.3;">${formatedLocal || '-'}</td>`;
+          
+        } else {
+          // Batismo sem diácono: o Ancião fica sem a linha da direita (não há divisão)
+          const so = isBatismo && f.key === 'anciao' && diaconosVaziosBatismo ? ' class="at-so"' : '';
+          body += `<td${so}>${escapeHTML(entry.data[f.key]||'') || '-'}</td>`;
+        }
+      });
+      body += '</tr>';
+    });
+    body += '</tbody></table></div>';
+
+    if(def.fields.some(f=>f.type==='tags') && STATE.cargos.length){
+      const visCargos = STATE.cargos.filter(c => c.showInLegend !== false);
+      if(visCargos.length > 0) {
+        const itensLegenda = visCargos.map(c => `<div class="legenda-item"><span class="legenda-chip">${escapeHTML(c.code)}</span> = ${escapeHTML(c.label)}</div>`).join('');
+        body += `<div class="legenda-container">${itensLegenda}</div>`;
+      }
+    }
+  });
+
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escapeHTML(titulo)}</title>
+  <style>
+ ${fontesListaCSS()}
+    
+    @page { size:A4; margin:0; }
+
+    :root{
+      --hairline: #404040;
+      --hairline-strong: #262626; 
+    }
+
+    html,body { margin:0; padding:0; box-sizing: border-box; }
+    body { 
+      font-family: 'RobotoLista', Arial, Helvetica, sans-serif; 
+      color:#000; 
+      font-size:13px; 
+    }
+    
+    @media screen {
+      html, body { overflow: hidden !important; height: 100%; }
+    }
+    
+    .page-border {
+      position: fixed;
+      top: 5mm;
+      left: 5mm;
+      right: 5mm;
+      bottom: 5mm;
+      border: 1px solid var(--hairline-strong);
+      outline: 1px solid var(--hairline-strong);
+      outline-offset: 1.5px;
+      pointer-events: none;
+      z-index: 9999;
+      box-sizing: border-box;
+    }
+
+    table.layout-table {
+      width: 100%;
+      border: none !important;
+      border-collapse: collapse !important;
+      margin: 0 !important;
+    }
+    table.layout-table > thead, table.layout-table > tbody, table.layout-table > tfoot {
+      border: none !important;
+    }
+    table.layout-table > thead > tr > td,
+    table.layout-table > tbody > tr > td,
+    table.layout-table > tfoot > tr > td {
+      border: none !important;
+      padding: 0 !important;
+      background: transparent !important;
+    }
+    .spacer { height: 6.5mm; } 
+    .content-padding { padding: 0 6.8mm 0 6.5mm; }
+    
+    .doc-header { 
+      text-align:center; 
+      margin-bottom: 8px; 
+      border: 1px solid var(--hairline-strong);
+      outline: 1px solid var(--hairline-strong);
+      outline-offset: 1.5px; 
+      padding: 1px 0 0 -1px ; 
+    }
+    .doc-header .org { font-weight:bold; font-size:18px; letter-spacing:0.5px; }
+    .doc-header .ttl { font-weight:bold; font-size:16px; margin-top:2px; }
+    
+    .avisos-container {
+      margin-bottom: 8px;
+      border: none;
+      outline: 1px solid var(--hairline-strong);
+      outline-offset: 1.5px;
+      page-break-inside: avoid;
+      box-sizing: border-box;
+      max-height: 65mm;
+      overflow: hidden;
+    }
+
+    .aviso-divider {
+      border: none;
+      border-top: 1.5px dashed #555;
+      margin: 6px 0;
+      width: 100%;
+      height: 0;
+    }
+
+    .table-wrapper {
+      margin-bottom: 8px; 
+      border: none;
+      outline: 1px solid var(--hairline-strong);
+      outline-offset: 1.5px; 
+      page-break-inside: auto;
+    }
+
+    /* Moldura externa em linha DUPLA, usada apenas nos blocos de cidade das
+       Reuniões de Evangelização (ex.: CAMPO MOURÃO, IRETAMA). As bordas
+       internas de colunas/linhas continuam simples (herdadas de th/td). */
+    
+
+    table { 
+      width:100%; 
+      border-collapse: separate; 
+      border-spacing: 0;
+      border-top: 1px solid var(--hairline);
+      border-left: 1px solid var(--hairline);      
+      page-break-inside: auto; 
+      margin-bottom: 0;
+    }
+    
+    tr { 
+      page-break-inside: avoid; 
+      page-break-after: auto;
+    }
+    
+    thead { 
+      display: table-header-group; 
+    }
+    
+    th, td { 
+      border-bottom: 1px solid var(--hairline); 
+      border-right: 1px solid var(--hairline); 
+      border-top: none;
+      border-left: none;
+      
+      text-align:center; 
+      vertical-align:middle; 
+    }
+    
+    th.table-title { 
+      background: #fff; 
+      font-size: 14px; 	  
+      text-transform: uppercase; 
+      letter-spacing: 0px; 
+      border-bottom: 1px solid var(--hairline);
+    }
+    
+    th.table-title.avisos-title {
+      background: #ffffff; 
+      color: #000;      
+    }
+
+    /* Bloco do título geral da seção (ex: "REUNIÕES DE EVANGELIZAÇÃO"),
+       separado das tabelas de cidade, com a mesma "moldura" de linha dupla
+       do table-wrapper e margem própria — é essa margem que cria o espaço
+       real entre o cabeçalho e a primeira barra de cidade. */
+    .section-title-block {
+      margin-bottom: 8px;
+      border: none;
+      outline: 1px solid var(--hairline-strong);
+      outline-offset: 1.5px;
+      page-break-inside: avoid;
+      page-break-before: always;
+      break-before: page;
+    }
+    tr.ev-loc { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+    tr.ev-loc td { text-align: left !important; background: #e8e8e8; padding: 2px 8px !important; border-top: 1.5px solid #000; }
+    .ev-bairro { font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    td.ev-end { text-align: left !important; padding-left: 8px !important; }
+    td.at-so { border-right: none !important; }
+    td.at-vazio { border-left: none !important; }
+    td.ev-atende { white-space: nowrap; }
+    .col2 { display: flex; gap: 2.5mm; align-items: flex-start; }
+    .col2-c { flex: 1 1 0; min-width: 0; }
+    .col2 table { table-layout: fixed; width: 100%; }
+    .col2 th, .col2 td { width: auto !important; max-width: none !important; overflow-wrap: break-word; padding-left: 2px !important; padding-right: 2px !important; }
+    .col2 tbody td:nth-child(-n+3) { white-space: nowrap; }
+    .col2-c > .table-wrapper:last-child { margin-bottom: 0; }
+    .section-title-block.sem-quebra { page-break-before: auto; break-before: auto; }
+
+    th.table-title-cidade {
+      /* Agora é uma célula real, mesclada via colspan sobre as 3 primeiras
+         colunas (Data, Hora, Local) — a largura vem da própria grade da
+         tabela, não mais de um badge interno com largura fixa em px. */
+      background: #E0E0E0;
+      font-size: 13px;
+      font-style: italic;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0px;
+      text-align: center;
+      padding: 3px 6px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    th.table-title-cidade-rest {
+      /* 4ª célula: ocupa o espaço restante da tabela (Endereço + Atende),
+         em branco, só para fechar a linha/grade. */
+      background: #fff;
+      border-bottom: 1px solid var(--hairline);
+    }
+    
+    th { background:#E0E0E0; font-size:13px; font-weight:bold; color:#000; }
+    td { font-size:11.5px; font-weight:bold; color:#000; }
+    
+    .legenda-container { display:flex; flex-wrap:wrap; gap:3px 10px; margin:1px 0 9.5px; align-items:center; page-break-inside: avoid; }
+    .legenda-item { font-size:8.5px; font-weight:bold; color:#000; display:flex; align-items:center; gap:4px; }
+    .legenda-chip { display:inline-block; background:#262626; color:#fff; border-radius:3px; padding:1px 3px; font-size:8px; line-height:1.2; white-space:nowrap; }
+
+    .fixed-footer-left {
+      position: fixed;
+      bottom: 5.2mm;
+      left: 6mm;
+      font-size: 11px;
+      font-weight: bold;
+      z-index: 9999;
+      pointer-events: none;
+    }
+    .fixed-footer-right {
+      position: fixed;
+	  bottom: 5.5mm;
+      right: 6mm;
+      font-size: 11px;
+      font-weight: bold;
+      z-index: 9999;
+      pointer-events: none;
+      
+    }
+
+    @media print {
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style></head>
+  <body>
+    <div class="page-border"></div>
+    <div class="fixed-footer-left">${escapeHTML(rodapeEsq)}</div>
+
+    <div id="previewPageOffset" style="transition: transform 0.25s ease; position: relative;">
+      ${absoluteFooters}
+      
+      <table class="layout-table">
+        <thead><tr><td><div class="spacer"></div></td></tr></thead>
+        <tbody><tr><td>
+        
+          <div class="content-padding">
+            <div class="doc-header">
+              <div class="org">CONGREGAÇÃO CRISTÃ NO BRASIL</div>
+              <div class="ttl">${escapeHTML(titulo)} - REGIÃO - ${escapeHTML(regiao)}${periodo? ' - '+escapeHTML(periodo):''}</div>
+            </div>
+
+            ${avisosHTML ? `<div class="avisos-container">${avisosHTML}</div>` : ''}
+            
+            ${body || '<p style="text-align:center;color:#777;font-weight:normal;">Nenhuma seção adicionada ainda.</p>'}
+          </div>
+          
+        </td></tr></tbody>
+        <tfoot><tr><td><div class="spacer spacer-pe"></div></td></tr></tfoot>
+      </table>
+    </div>
+  </body></html>`;
+}
+
+function escapeHTML(s){
+  return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============ PAGINAÇÃO REAL DO PREVIEW (mede alturas reais e nunca corta linha/bloco ao meio) ============
+
+let PAGE_PLAN = [['']];
+let PAGE_STYLE_HTML = '';
+
+function getMeasureFrame(){
+  let f = document.getElementById('measureFrameHidden');
+  if(!f){
+    f = document.createElement('iframe');
+    f.id = 'measureFrameHidden';
+    f.style.position = 'fixed';
+    f.style.left = '-99999px';
+    f.style.top = '0px';
+    f.style.width = '210mm';
+    f.style.height = '4000px';
+    f.style.border = 'none';
+    f.style.visibility = 'hidden';
+    document.body.appendChild(f);
+  }
+  return f;
+}
+
+// a prévia é remontada logo depois que a pessoa para de digitar (não a cada tecla)
+let _tPrev = null, _seqPrev = 0;
+function renderPreview(){
+  clearTimeout(_tPrev);
+  _tPrev = setTimeout(renderPreviewAgora, 140);
+}
+function renderPreviewAgora(){
+  clearTimeout(_tPrev);
+  saveState();
+  const html = buildDocumentHTML();
+  const mFrame = getMeasureFrame();
+  const seq = ++_seqPrev;
+  mFrame.onload = async function(){
+    // mede as páginas só com a fonte da lista já carregada (igual ao PDF)
+    await esperarFontes(mFrame.contentDocument, 3000);
+    if (seq !== _seqPrev) return; // já veio uma prévia mais nova
+    try {
+      buildPagePlan(mFrame.contentDocument);
+    } catch(e){
+      console.error('Erro ao paginar pré-visualização:', e);
+      PAGE_PLAN = [['<p style="padding:20px;">Erro ao gerar pré-visualização.</p>']];
+      window.TOTAL_PAGES_ESTIMATED = 1;
+    }
+    displayCurrentPreviewPage();
+  };
+  mFrame.srcdoc = html;
+}
+
+function buildPagePlan(mDoc){
+  const styleEl = mDoc.querySelector('style');
+  const rawStyleHtml = styleEl ? styleEl.outerHTML : '<style></style>';
+  PAGE_STYLE_HTML = rawStyleHtml.replace('<style>', '<style id="pageStyleTag">');
+
+  const offsetEl = mDoc.getElementById('previewPageOffset');
+  if(!offsetEl){
+    PAGE_PLAN = [['']];
+    window.TOTAL_PAGES_ESTIMATED = 1;
+    return;
+  }
+
+  let measureDiv = mDoc.getElementById('measureDivPageHeight');
+  if (!measureDiv) {
+    measureDiv = mDoc.createElement('div');
+    measureDiv.id = 'measureDivPageHeight';
+    measureDiv.style.height = '297mm';
+    measureDiv.style.position = 'absolute';
+    measureDiv.style.visibility = 'hidden';
+    mDoc.body.appendChild(measureDiv);
+  }
+  const pageHeightPx = measureDiv.offsetHeight || 1123;
+
+  // O topo/rodapé (.spacer) se repete em toda página real (thead/tfoot da tabela de layout),
+  // então o espaço útil de cada página deve descontar essa margem duas vezes.
+  // (o espaço de baixo pode ser maior que o de cima: no modelo Novo ele guarda lugar
+  // para o rodapé ficar longe da borda, onde a impressora não alcança)
+  const spacerEl = offsetEl.querySelector('.spacer');
+  const spacerHeightPx = spacerEl ? spacerEl.getBoundingClientRect().height : 0;
+  const spacerPeEl = offsetEl.querySelector('.spacer-pe');
+  const spacerPePx = spacerPeEl ? spacerPeEl.getBoundingClientRect().height : spacerHeightPx;
+  const contentBudget = Math.max(50, pageHeightPx - spacerHeightPx - spacerPePx);
+
+  const contentPadding = offsetEl.querySelector('.content-padding');
+  const units = [];
+
+  if (contentPadding) {
+    Array.from(contentPadding.children).forEach(el=>{
+      if (el.classList.contains('table-wrapper')) {
+        const table = el.querySelector('table');
+        const thead = table ? table.querySelector('thead') : null;
+        const tbody = table ? table.querySelector('tbody') : null;
+        if (!table || !thead || !tbody) return;
+        const theadHeight = thead.getBoundingClientRect().height;
+        const theadHtml = thead.outerHTML;
+        const rows = Array.from(tbody.children).map(tr=>({
+          html: tr.outerHTML,
+          height: tr.getBoundingClientRect().height
+        }));
+        units.push({ type:'table', theadHtml, theadHeight, rows, wrapperClass: el.className, forceBreak: el.hasAttribute('data-force-break') });
+      } else {
+        units.push({
+          type:'atomic',
+          html: el.outerHTML,
+          height: el.getBoundingClientRect().height,
+          forceBreak: el.hasAttribute('data-force-break'),
+          keepNext: el.hasAttribute('data-keep-next')
+        });
+      }
+    });
+  }
+
+  const pages = [[]];
+  let curUsed = 0;
+  let curPage = 0;
+
+  function startNewPage(){
+    pages.push([]);
+    curPage++;
+    curUsed = 0;
+  }
+
+  units.forEach((unit, ui)=>{
+    if (unit.type === 'atomic') {
+      // Bloco indivisível (cabeçalho do documento, avisos, legenda): nunca é cortado ao meio.
+      // Se estiver marcado com data-force-break (ex: início de uma seção), sempre
+      // começa em página nova, exceto se a página atual já estiver vazia.
+      if (unit.forceBreak && curUsed > 0) {
+        startNewPage();
+      }
+      // título que não pode ficar sozinho no pé da página (Evangelização sem página própria):
+      // só fica aqui se couber junto com o cabeçalho e a 1ª linha da tabela seguinte
+      const prox = unit.keepNext ? units[ui + 1] : null;
+      const extra = prox ? (prox.type === 'table' && prox.rows.length ? prox.theadHeight + prox.rows[0].height : (prox.height || 0)) : 0;
+      if (curUsed > 0 && (curUsed + unit.height + extra) > contentBudget) {
+        startNewPage();
+      }
+      pages[curPage].push(unit.html);
+      curUsed += unit.height;
+      return;
+    }
+
+    // Tabela: as linhas nunca são cortadas ao meio; se a tabela continuar na
+    // página seguinte, o cabeçalho da tabela é repetido, assim como acontece na impressão real.
+    let rows = unit.rows.slice();
+    if (!rows.length) return;
+
+    // Bloco marcado (ex: início das Reuniões de Evangelização) sempre começa
+    // em página nova, exceto se a página atual já estiver vazia.
+    if (unit.forceBreak && curUsed > 0) {
+      startNewPage();
+    }
+
+    while (rows.length) {
+      if (curUsed > 0 && (curUsed + unit.theadHeight + rows[0].height) > contentBudget) {
+        startNewPage();
+      }
+      curUsed += unit.theadHeight;
+      const chunk = [];
+      while (rows.length) {
+        const r = rows[0];
+        const junto = (/class="ev-loc/.test(r.html) && rows[1]) ? rows[1].height : 0;
+        if (chunk.length > 0 && (curUsed + r.height + junto) > contentBudget) break;
+        chunk.push(r.html);
+        curUsed += r.height;
+        rows.shift();
+      }
+      pages[curPage].push('<div class="' + (unit.wrapperClass || 'table-wrapper') + '"><table>' + unit.theadHtml + '<tbody>' + chunk.join('') + '</tbody></table></div>');
+      if (rows.length) startNewPage();
+    }
+  });
+
+  PAGE_PLAN = pages;
+
+  const totalPages = pages.length;
+  if (window.TOTAL_PAGES_ESTIMATED !== totalPages) {
+    window.TOTAL_PAGES_ESTIMATED = totalPages;
+    renderRodapeDirInputs();
+  }
+}
+
+function buildPageHtmlDocument(pageIndex){
+  const rodapeEsq = STATE.meta.rodape_esq || '';
+  const arrDir = Array.isArray(STATE.meta.rodape_dir) ? STATE.meta.rodape_dir : [];
+  const rightTxt = arrDir[pageIndex] || '';
+  const rightFooterHtml = rightTxt.trim() ? `<div class="fixed-footer-right">${escapeHTML(rightTxt)}</div>` : '';
+  const fragments = (PAGE_PLAN[pageIndex] || []).join('');
+
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8">${PAGE_STYLE_HTML}</head>
+  <body>
+    <div class="page-border"></div>
+    <div class="fixed-footer-left">${escapeHTML(rodapeEsq)}</div>
+    ${rightFooterHtml}
+    <div class="content-padding">
+      <div class="spacer"></div>
+      ${fragments}
+      <div class="spacer spacer-pe"></div>
+    </div>
+  </body></html>`;
+}
+
+function displayCurrentPreviewPage(){
+  const totalPages = Math.max(1, PAGE_PLAN.length);
+  if (CURRENT_PREVIEW_PAGE > totalPages) CURRENT_PREVIEW_PAGE = totalPages;
+  if (CURRENT_PREVIEW_PAGE < 1) CURRENT_PREVIEW_PAGE = 1;
+
+  const frame = document.getElementById('previewFrame');
+  const pageHtml = buildPageHtmlDocument(CURRENT_PREVIEW_PAGE - 1);
+
+  let doc = null;
+  try { doc = frame.contentDocument; } catch(e){ doc = null; }
+
+  if (doc && doc.body && doc.getElementById('pageStyleTag')) {
+    // Já existe um documento carregado no iframe: atualiza o conteúdo no lugar,
+    // sem recarregar a página (frame.srcdoc), o que evita o flash/flicker branco.
+    const parser = new DOMParser();
+    const newDoc = parser.parseFromString(pageHtml, 'text/html');
+
+    const oldStyle = doc.getElementById('pageStyleTag');
+    const newStyle = newDoc.getElementById('pageStyleTag');
+    if (oldStyle && newStyle && oldStyle.textContent !== newStyle.textContent) {
+      oldStyle.textContent = newStyle.textContent;
+    }
+
+    if (window.atualizarSemPiscar) atualizarSemPiscar(doc.body, newDoc.body);
+    else doc.body.innerHTML = newDoc.body.innerHTML;
+    scalePreview();
+    attachSwipeListeners(frame);
+  } else {
+    // Primeira carga do iframe: precisa mesmo de srcdoc para criar o documento.
+    frame.onload = () => { attachSwipeListeners(frame); };
+    frame.srcdoc = pageHtml;
+  }
+
+  const pageNumEl = document.getElementById('currentPageNum');
+  if (pageNumEl) pageNumEl.textContent = `${CURRENT_PREVIEW_PAGE} / ${totalPages}`;
+  if (window.atualizarResumo) atualizarResumo();
+}
+
+function attachSwipeListeners(frame){
+  let doc;
+  try { doc = frame.contentDocument; } catch(e){ return; }
+  if (!doc || doc.__swipeAttached) return;
+  doc.__swipeAttached = true;
+
+  let startX = 0, startY = 0, startT = 0, tracking = false;
+
+  doc.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { tracking = false; return; }
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    startT = Date.now();
+    tracking = true;
+  }, { passive: true });
+
+  doc.addEventListener('touchend', (e) => {
+    if (!tracking) return;
+    tracking = false;
+    const host = document.getElementById('previewHost');
+    if (!host || !host.classList.contains('mobile-open')) return; // só no modo tela cheia do celular
+
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    const dt = Date.now() - startT;
+
+    const SWIPE_MIN_DIST = 55;
+    if (dt < 700 && Math.abs(dx) > SWIPE_MIN_DIST && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) changePreviewPage(1); else changePreviewPage(-1);
+    }
+  }, { passive: true });
+}
+
+function isMobileView(){
+  return window.matchMedia('(max-width:980px)').matches;
+}
+
+function openMobilePreview(){
+  const host = document.getElementById('previewHost');
+  if(!host) return;
+  host.classList.add('mobile-open');
+  document.body.classList.add('mobile-preview-active');
+  setTimeout(scalePreview, 30);
+}
+
+function closeMobilePreview(){
+  const host = document.getElementById('previewHost');
+  if(!host) return;
+  host.classList.remove('mobile-open');
+  document.body.classList.remove('mobile-preview-active');
+}
+
+function scalePreview() {
+  const wrapper = document.getElementById('previewScaleWrapper');
+  const sizer = document.getElementById('iframeSizer');
+  const iframe = document.getElementById('previewFrame');
+  if (!wrapper || !sizer || !iframe) return;
+  
+  iframe.style.transform = 'scale(1)'; 
+  const iframeWidthPx = iframe.offsetWidth || 794; 
+  const iframeHeightPx = iframe.offsetHeight || 1123;
+  
+  const containerWidth = wrapper.clientWidth;
+  let scale = containerWidth / iframeWidthPx;
+  if (scale > 1) scale = 1; 
+  
+  iframe.style.transform = `scale(${scale})`;
+  sizer.style.height = `${iframeHeightPx * scale}px`;
+}
+
+function changePreviewPage(dir) {
+  CURRENT_PREVIEW_PAGE += dir;
+  displayCurrentPreviewPage();
+}
+
+/* A letra da lista vem do próprio site (assets/fonts), com um nome só dela
+   ("RobotoLista"): assim todo computador usa exatamente a mesma fonte e as
+   linhas quebram igual em qualquer lugar (antes dependia da fonte instalada). */
+function fontesListaCSS(){
+  const base = location.origin + '/assets/fonts/roboto-latin-';
+  const face = (peso, estilo) => `@font-face{font-family:'RobotoLista';font-style:${estilo};font-weight:${peso};font-display:block;src:url('${base}${peso}-${estilo}.woff2') format('woff2');}`;
+  return face(400,'normal') + face(700,'normal') + face(400,'italic') + face(700,'italic');
+}
+// espera a fonte da lista carregar no documento (com limite de tempo)
+function esperarFontes(doc, limiteMs){
+  const f = doc && doc.fonts;
+  if (!f || !f.load) return Promise.resolve();
+  const todas = Promise.all(['400 13px RobotoLista','700 13px RobotoLista','italic 400 13px RobotoLista','italic 700 13px RobotoLista'].map(x=>f.load(x).catch(()=>{}))).then(()=>f.ready);
+  return Promise.race([todas, new Promise(r=>setTimeout(r, limiteMs||4000))]);
+}
+
+function gerarPDF(){
+  saveState();
+  const html = buildDocumentHTML();
+  const w = window.open('', '_blank');
+  w.document.open(); w.document.write(html); w.document.close();
+  // só abre a impressão depois que a fonte e as imagens carregaram
+  const imgs = Array.from(w.document.images || []).map(im => im.complete ? null : new Promise(r=>{ im.onload = im.onerror = r; })).filter(Boolean);
+  Promise.all([esperarFontes(w.document, 5000), Promise.race([Promise.all(imgs), new Promise(r=>setTimeout(r, 5000))])])
+    .then(()=>setTimeout(()=>{ w.focus(); w.print(); }, 150));
+}
+
+function exportJSON(){
+  saveState();
+  const blob = new Blob([JSON.stringify(STATE,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lista_servicos.json';
+  a.click();
+}
+
+function loadStateFromJSON(texto){
+  try{
+    STATE = JSON.parse(texto);
+    if(!STATE.meta) STATE.meta = {regiao:"CAMPO MOURÃO - PR", periodo:"", titulo:"LISTA DE SERVIÇOS", rodape_esq:"", rodape_dir:[]};
+    if(!STATE.cargos || !STATE.cargos.length) STATE.cargos = JSON.parse(JSON.stringify(DEFAULT_CARGOS));
+    document.getElementById('meta_regiao').value = 'CAMPO MOURÃO - PR';
+    populatePeriodoOptions(STATE.meta?.periodo);
+    document.getElementById('meta_titulo').value = STATE.meta?.titulo||'LISTA DE SERVIÇOS';
+    document.getElementById('meta_rodape_esq').value = STATE.meta?.rodape_esq||'';
+    sanitizeState(); 
+    window.TOTAL_PAGES_ESTIMATED = 1;
+    renderRodapeDirInputs();
+    renderCargos(); renderSections(); renderPreview(); saveState();
+  }catch(e){ alert('Arquivo inválido.'); }
+}
+
+function importJSON(ev){
+  const file = ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{ loadStateFromJSON(reader.result); };
+  reader.readAsText(file);
+}
+
+function resetAll(){
+  STATE = { meta:{regiao:"CAMPO MOURÃO - PR", periodo:"", titulo:"LISTA DE SERVIÇOS", rodape_esq:"", rodape_dir:[]}, sections: [], cargos: JSON.parse(JSON.stringify(DEFAULT_CARGOS)) };
+  localStorage.removeItem('ccb_lista_state_campomourao');
+  document.getElementById('meta_regiao').value='CAMPO MOURÃO - PR';
+  populatePeriodoOptions('');
+  document.getElementById('meta_titulo').value='LISTA DE SERVIÇOS';
+  document.getElementById('meta_rodape_esq').value='';
+  CURRENT_PREVIEW_PAGE = 1;
+  window.TOTAL_PAGES_ESTIMATED = 1;
+  renderRodapeDirInputs();
+  renderCargos(); renderSections(); renderPreview();
+}
+
+window.onload = ()=>{
+  buildAddButtons();
+  loadState();
+  document.getElementById('meta_regiao').value = 'CAMPO MOURÃO - PR';
+  populatePeriodoOptions(STATE.meta?.periodo);
+  document.getElementById('meta_titulo').value = STATE.meta?.titulo || 'LISTA DE SERVIÇOS';
+  document.getElementById('meta_rodape_esq').value = STATE.meta?.rodape_esq || '';
+  renderCargos();
+  renderSections();
+  
+  if(typeof STATE.meta.rodape_dir === 'string') { STATE.meta.rodape_dir = [STATE.meta.rodape_dir]; }
+  renderRodapeDirInputs();
+  
+  const frame = document.getElementById('previewFrame');
+  frame.addEventListener('load', () => {
+    scalePreview();
+  });
+  window.addEventListener('resize', () => {
+    scalePreview();
+    if (!isMobileView()) closeMobilePreview();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMobilePreview();
+  });
+  
+  try{ if (localStorage.getItem('lista_cm_aba')==='conf') aba('conf'); }catch(e){}
+  let ocultaPrev = false; try{ ocultaPrev = localStorage.getItem('lista_cm_prev_oculta')==='1'; }catch(e){}
+  togPrevia(ocultaPrev);
+  renderPreviewAgora();
+  document.getElementById('meta_periodo').addEventListener('change', ()=>{ saveState(); renderPreview(); atualizarResumo(); });
+  document.getElementById('meta_titulo').addEventListener('input', ()=>{ saveState(); renderPreview(); });
+  document.getElementById('meta_rodape_esq').addEventListener('input', ()=>{ saveState(); renderPreview(); });
+};
+</script>
+<script src="/assets/editor.js"></script>
+<script src="/assets/calendario-ponte.js"></script>
+<script src="/assets/sugestoes-igrejas.js"></script>
+<script src="/assets/conferencia.js"></script>
+<script>
+/* Salvar / carregar na nuvem: lógica em /assets/editor.js */
+Nuvem.configurar({
+  regiao: 'campomourao',
+  tipo: 'lista',
+  sugerirNome: function () { return 'campomourao_' + new Date().toISOString().slice(0, 10); },
+  conteudo: function () { saveState(); return JSON.stringify(STATE, null, 2); },
+  aplicar: function (texto) { return loadStateFromJSON(texto); }
+});
+</script>
+<script src="/assets/appbar.js"></script>
+<script>
+/* barra de aplicativo (só aparece no celular) */
+AppBar.montar([
+  { ic:'grid', rot:'Tabelas', fn:()=>{ closeMobilePreview(); aba('tab'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>!document.body.classList.contains('mobile-preview-active') },
+  { ic:'eye', rot:'Prévia', fn:()=>openMobilePreview(), ativo:()=>document.body.classList.contains('mobile-preview-active') },
+  { ic:'file', rot:'Arquivo', menu:'#menuArq .menu-box' },
+  { ic:'print', rot:'Gerar PDF', fn:()=>gerarPDF(), destaque:true }
+]);
+</script>
+</body>
+</html>
