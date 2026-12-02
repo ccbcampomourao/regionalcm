@@ -55,7 +55,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Calendário de Reuniões</title>
 <link rel="preload" as="image" href="/assets/ccb-logo.png">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
 :root{--primary:#1b2a41;--primary-2:#2c3f5c;--brass:#a97d3d;--brass-lt:#c99a55;--accent:#b04b3c;--bg:#f5f1e8;--line:#e4dcc9;--ink:#24304a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -618,6 +618,50 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 .dias.v3 .lc3{display:inline-block;white-space:nowrap;font-weight:600;color:#1f3864}
 .dias.v3 .s3.f3{font-size:1em}
 .dias.v3 .f3 .t3{font-style:italic}
+
+/* ===== página do mês: marinho e cinza, Roboto Condensed, todos os dias, zebrado =====
+   colunas: dia | semana | horário | reunião | localidade | atende */
+.ano3{display:none}.anoS{font-style:normal}
+.pg.mes.azul.tema{--ac:#1c2b45;--a2:#6f7f99;--z1:#eef1f6;--ink:#1c2b45;--lc:#5d6d87;--apag:#b3bccb;--ln:#dde3ec;--ln2:#e6eaf1;--fer:#b04b3c}
+.pg.mes.azul.tema *{font-family:'Roboto Condensed','Roboto',Arial,sans-serif}
+.pg.mes.azul.tema .anoS{display:none}
+.pg.mes.azul.tema .top{align-items:flex-end;border-bottom:0}
+.pg.mes.azul.tema .top::after{display:block;height:5px;background:linear-gradient(var(--ac),var(--ac)) top/100% 2.2pt no-repeat,linear-gradient(var(--a2),var(--a2)) bottom/100% .9pt no-repeat}
+.pg.mes.azul.tema .top h2{color:var(--ac);font-size:24pt;font-weight:700;letter-spacing:.04em;white-space:nowrap;flex:none}
+.pg.mes.azul.tema .ano3{display:inline;font-size:.5em;margin-left:.55em;letter-spacing:.04em;color:var(--a2);font-weight:600;vertical-align:.12em}
+.pg.mes.azul.tema .top span{color:var(--lc);font-size:8pt;flex:1;padding-left:6mm}
+.pg.mes.azul.tema .top span::first-line{color:var(--ac);font-weight:700;font-style:normal;font-family:'Roboto Condensed','Roboto',Arial,sans-serif;font-size:1.1em}
+.tema .dias.v3{border:0;border-radius:0;border-bottom:1pt solid var(--ac);margin-top:1.4mm}
+.tema .dias.v3 .r3{background:#fff;border-bottom:.45pt solid var(--ln)}
+.tema .dias.v3 .r3:not(.par){background:var(--z1)}
+.tema .dias.v3 .r3:last-child{border-bottom:0}
+.tema .dias.v3 .r3>div+div{border-left:0}
+.tema .dias.v3 .r3>.e3{border-left:.6pt solid var(--ln)}
+.tema .dias.v3 .d3,.tema .dias.v3 .r3.tem .d3{font-size:1.1em;font-weight:700;color:var(--ac);font-variant-numeric:tabular-nums}
+.tema .dias.v3 .r3:not(.tem) .d3{color:var(--apag);font-weight:600}
+.tema .dias.v3 .w3,.tema .dias.v3 .r3.tem .w3,.tema .dias.v3 .r3.dom .w3{font-size:.66em;font-weight:600;letter-spacing:.1em;color:var(--lc)}
+.tema .dias.v3 .r3.dom .w3{color:var(--ac);font-weight:700}
+.tema .dias.v3 .h3{color:var(--ac);font-weight:700;font-size:.78em;font-variant-numeric:tabular-nums}
+.tema .dias.v3 .t3{font-weight:500;color:var(--ink);font-size:.8em}
+.tema .dias.v3 .lc3{color:var(--lc);font-weight:500}
+.tema .dias.v3 .at3{font-style:italic}
+.tema .dias.v3 .s3+.s3{border-top:.4pt solid var(--ln2)}
+.tema .dias.v3 .f3 .t3{color:var(--fer);font-weight:500;font-style:normal}
+.tema .dias.v3 .r3:has(.f3) .d3{color:var(--fer)}
+.pg.mes.azul.tema .rod{color:var(--lc);font-style:normal}
+
+/* números dos dias e cabeçalho em Tinos (desenho da Times New Roman) */
+.pg.mes.azul.tema .top h2,.pg.mes.azul.tema .ano3,.tema .dias.v3 .d3{font-family:'Tinos','Times New Roman',Times,serif}
+.pg.mes.azul.tema .top span::first-line{font-family:'Tinos','Times New Roman',Times,serif}
+.pg.mes.azul.tema .top h2{font-weight:700;letter-spacing:.03em}
+.pg.mes.azul.tema .ano3{font-style:italic;font-weight:400}
+/* semanas marcadas: linha mais forte antes de cada domingo */
+.tema .dias.v3 .r3.dom{border-top:1.1pt solid var(--ac)}
+.tema .dias.v3 .r3.dom:first-child{border-top:0}
+/* dias sem reunião mais baixos: sobra espaço e a letra dos dias com reunião cresce */
+.tema .dias.v3 .r3:not(.tem)>div{padding-top:0;padding-bottom:0;line-height:1.05}
+.tema .dias.v3 .r3:not(.tem) .d3{font-size:.86em}
+.tema .dias.v3 .r3:not(.tem) .w3{font-size:.56em}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
@@ -676,7 +720,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
       <div class="cfg">
         <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"></use></svg>Rodapé</h4>
         <div><label>Observação no rodapé de cada página</label><input id="m_rod" oninput="meta('rod',this.value)"></div>
-        <div><label>Páginas dos meses</label><select id="m_estiloMes" onchange="meta('estiloMes',this.value)"><option value="azul">Azul e preto – todos os dias do mês</option><option value="cor">Colorido – só os dias com reunião</option></select></div>
+        <div><label>Páginas dos meses</label><select id="m_estiloMes" onchange="meta('estiloMes',this.value)"><option value="azul">Marinho e cinza – todos os dias do mês</option><option value="cor">Colorido – só os dias com reunião</option></select></div>
       </div>
       <p class="dica">Os cargos e as informações da legenda ficam na página <b>Legenda</b> (aba Serviços).</p>
     </section>
@@ -745,7 +789,7 @@ function abrirPrevia(){
   const css=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n');
   const html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
     '<title>Pré-visualização – Calendário '+esc(S.meta.ano)+'</title>'+
-    '<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">'+
+    '<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">'+
     '<style>'+css+'\n'+
     '@media screen{body{background:#525659;margin:0}#print{display:block!important}#print .pg{margin:0 auto 18px;zoom:var(--z,1)}'+
     '.pv-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;margin-bottom:18px;background:linear-gradient(180deg,#2c3f5c,#1b2a41);color:#fdfbf6;font:600 14px Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}'+
@@ -964,10 +1008,10 @@ function paginaMesAzul(m){
     const ev=fs.map(f=>`<div class="s3 f3"><span class="h3"></span><span class="t3">${esc(f.n)}${f.t=='fac'?'':' (feriado)'}</span></div>`).join('')+es.map(e=>{
       const h=e.h?hr(e.h).replace(/min$/,''):'';
       const lc=(e.l||'').trim(),at=(e.a||'').trim();
-      return `<div class="s3"><span class="h3">${esc(h)}</span><span class="t3">${esc(e.x)}${lc?` <span class="lc3">| ${esc(lc)}</span>`:''}${at?` <span class="lc3">| Atende ${esc(at)}</span>`:''}</span></div>`}).join('');
+      return `<div class="s3"><span class="h3">${esc(h)}</span><span class="t3">${esc(e.x)}${lc?` <span class="lc3">| ${esc(lc)}</span>`:''}${at?` <span class="lc3 at3">| Atende ${esc(at)}</span>`:''}</span></div>`}).join('');
     rows+=`<div class="r3${d%2?'':' par'}${tem?' tem':''}${w==0?' dom':''}"><div class="d3">${d}</div><div class="w3">${SEM3[w]}</div><div class="e3">${ev}</div></div>`;
   }
-  return `<div class="pg mes azul"><div class="top"><h2>${MESES[m].toUpperCase()}</h2><span>${esc(S.meta.org)}<br>${esc(S.meta.sub)} · ${esc(S.meta.ano)}</span></div><div class="dias v3">${rows}</div><div class="rod">${esc(S.meta.rod)}</div></div>`;
+  return `<div class="pg mes azul tema"><div class="top"><h2>${MESES[m].toUpperCase()}<small class="ano3">${esc(S.meta.ano)}</small></h2><span>${esc(S.meta.org)}<br>${esc(S.meta.sub)}<i class="anoS"> · ${esc(S.meta.ano)}</i></span></div><div class="dias v3">${rows}</div><div class="rod">${esc(S.meta.rod)}</div></div>`;
 }
 function paginaMes(m){
   if(S.meta.estiloMes!=='cor')return paginaMesAzul(m);
