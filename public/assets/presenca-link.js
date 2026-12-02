@@ -52,7 +52,7 @@
         else delete S.marcas[op.i];
         return;
       case 'mc': if (op.c !== S.chamada.id) return; { const ant = S.marcas, meus = op.meus ? new Set(op.meus) : null; S.marcas = {}; (op.lista || []).forEach(i => { S.marcas[i] = (meus ? meus.has(i) : ant[i] === 'meu') ? 'meu' : 'v'; }); } return;
-      case 'i': { if (!['Ministério', 'Encarregados'].includes((op.campos || {}).grupo)) { S.irmaos = S.irmaos.filter(i => i.id !== op.id); return; } let i = ir(op.id); if (!i) { i = { id: op.id }; S.irmaos.push(i); } Object.assign(i, op.campos); return; }
+      case 'i': { if (!(S.modo === 'org' ? ['Examinadoras'] : ['Ministério', 'Encarregados']).includes((op.campos || {}).grupo)) { S.irmaos = S.irmaos.filter(i => i.id !== op.id); return; } let i = ir(op.id); if (!i) { i = { id: op.id }; S.irmaos.push(i); } Object.assign(i, op.campos); return; }
       case 'i-': S.irmaos = S.irmaos.filter(i => i.id !== op.id); delete S.marcas[op.id]; return;
       case 'c': Object.assign(S.chamada, op.campos || {}); return;
       case 'l': {
@@ -204,7 +204,7 @@
   function cabecalho() {
     const c = S.chamada;
     const sub = document.getElementById('sub'); if (sub) sub.textContent = [dataLonga(c.data), c.local].filter(Boolean).join(' · ');
-    const h1 = document.querySelector('.topo h1'); if (h1) h1.textContent = c.ocasiao || 'Ensaio Regional';
+    const h1 = document.querySelector('.topo h1'); if (h1 && S.modo !== 'org') h1.textContent = c.ocasiao || 'Ensaio Regional';
     const nm = document.getElementById('nMin'); if (nm) nm.textContent = presentes();
     const nu = document.getElementById('nMus'); if (nu) nu.textContent = musicos();
     app().querySelectorAll('[data-aba]').forEach(b => { b.classList.toggle('on', b.dataset.aba === ABA); b.setAttribute('aria-selected', b.dataset.aba === ABA); });
@@ -222,7 +222,7 @@
         <div class="folha" id="folhaNovo" hidden><div class="folha-c" role="dialog" aria-modal="true" aria-labelledby="folhaNovoT">
         <form class="novo" id="novo"><h2 id="folhaNovoT">Não está na lista? Acrescente<button type="button" class="folha-x" id="folhaNovoX" aria-label="Fechar">${ICO('x')}</button></h2>
           <input class="s2" id="nNome" placeholder="Nome" autocomplete="off" required aria-label="Nome">
-          <select class="s2" id="nCargo" aria-label="Cargo" onchange="var x=document.getElementById('nInst');if(x){x.hidden=/examinador/i.test(this.value);if(x.hidden)x.value=''}">${CARGOS.map(([cg]) => `<option${cg === (window.__ultCargo || 'Ancião') ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
+          <select class="s2" id="nCargo" aria-label="Cargo" onchange="var x=document.getElementById('nInst');if(x){x.hidden=/examinador/i.test(this.value);if(x.hidden)x.value=''}">${CARGOS.filter(([cg]) => cg !== 'Examinadora').map(([cg]) => `<option${cg === (window.__ultCargo || 'Ancião') ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
           <input id="nCid" placeholder="Cidade" autocomplete="off" list="dlCid" aria-label="Cidade">
           <input id="nBai" placeholder="Bairro" autocomplete="off" list="dlBai" aria-label="Bairro">
           <select class="s2" id="nInst" aria-label="Instrumento"><option value="">Não tocou (sem instrumento)</option>${INSTRUMENTOS.map(x => `<option>${esc(x)}</option>`).join('')}</select>
@@ -275,13 +275,14 @@
     const ps = palavras(BUSCA), todos = ministerio(), fl = norm(LOC);
     const lst = todos.filter(i => (!fl || norm(locDe(i)) === fl) && (!ps.length || ps.every(p => norm([i.nome, i.cidade, i.bairro, i.cargo].join(' ')).replace(/[-–·,/]+/g, ' ').includes(p))));
     let h = '', g0 = null;
-    lst.forEach(i => { const g = plural(i.cargo); if (g !== g0) { g0 = g; h += `<div class="gh">${esc(g)} <em>${todos.filter(x => plural(x.cargo) === g).length}</em></div>`; } h += linha(i); });
+    lst.forEach(i => { const g = plural(i.cargo); if (g !== g0 && S.modo !== 'org') { g0 = g; h += `<div class="gh">${esc(g)} <em>${todos.filter(x => plural(x.cargo) === g).length}</em></div>`; } h += linha(i); });
     el.innerHTML = h || `<div class="vazio">${todos.length ? 'Ninguém com essa busca. Acrescente abaixo.' : 'Ninguém na lista ainda. Acrescente abaixo quem veio.'}</div>`;
     const f = document.getElementById('fLoc'); if (f && f !== document.activeElement) f.innerHTML = opcoesLoc();
     contMin();
   }
   function contMin() {
-    const el = document.getElementById('contMin'); if (el) el.innerHTML = `<span><b>${presentes()}</b>presentes</span><span><b>${S.irmaos.length}</b>na lista</span>`;
+    const el = document.getElementById('contMin'); if (el && S.modo === 'org') { el.textContent = S.irmaos.length ? `${presentes()} de ${S.irmaos.length} presente${presentes() === 1 ? '' : 's'}` : ''; return; }
+    if (el) el.innerHTML = `<span><b>${presentes()}</b>presentes</span><span><b>${S.irmaos.length}</b>na lista</span>`;
     cabecalho();
   }
   function localHTML(l) {
@@ -498,9 +499,29 @@
         <div class="lf-feed" id="ogFeed"></div>
       </div>
       <h2 class="sec">Organistas por localidade</h2><div class="og-lista" id="ogLista"></div>
+      <h2 class="sec">Examinadoras <em class="og-n" id="contMin"></em></h2>
+      <div class="lista" id="lista"></div>
+      <form class="novo og-novo" id="ogExam"><h2>Examinadora não está na lista? Acrescente</h2>
+        <input class="s2" id="eNome" placeholder="Nome" autocomplete="off" required aria-label="Nome da examinadora">
+        <input id="eCid" placeholder="Cidade" autocomplete="off" aria-label="Cidade">
+        <input id="eBai" placeholder="Bairro" autocomplete="off" aria-label="Bairro">
+        <button type="submit" class="primary s2">${ICO('check')}Acrescentar presente</button></form>
       <p class="dica">Escolha a quantidade e, embaixo, a localidade; depois toque em <b>Lançar</b>. Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
       <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Localidade e lançar">${barraLocHTML('ogLoc')}<div class="lf-b-linha" id="lfBarInfo"></div></div>`;
-    desenharOrgResumo(); lfFeed(); lfBarra();
+    desenharOrgResumo(); lfFeed(); lfBarra(); desenharLista();
+    document.getElementById('ogExam').addEventListener('submit', e => { e.preventDefault(); acrescentarExam(); });
+  }
+  // link das organistas: acrescentar uma examinadora que não está na lista (já presente)
+  function acrescentarExam() {
+    const n = document.getElementById('eNome'), nome = bonito(n.value); if (!nome) return;
+    const cidade = bonito(document.getElementById('eCid').value), bairro = bonito(document.getElementById('eBai').value);
+    let i = S.irmaos.find(x => norm(x.nome) === norm(nome)), ops = [];
+    if (!i) { i = { id: novoId(), nome, cargo: 'Examinadora', cidade, bairro, grupo: 'Examinadoras' }; S.irmaos.push(i); ops.push({ t: 'i', id: i.id, campos: { nome, cargo: 'Examinadora', cidade, bairro } }); }
+    if (!S.marcas[i.id]) { S.marcas[i.id] = 'meu'; ops.push({ t: 'm', c: S.chamada.id, i: i.id, v: 1 }); }
+    if (ops.length) enviar(ops);
+    ['eNome', 'eCid', 'eBai'].forEach(id => { document.getElementById(id).value = ''; });
+    semPular(desenharLista);
+    toast(ops.some(o => o.t === 'i') ? `${i.nome} acrescentada e marcada presente.` : `${i.nome} já estava na lista: marcada presente.`);
   }
   function desenharOrgResumo() {
     const ls = S.locais.filter(l => orgDe(l)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
@@ -576,7 +597,7 @@
   function atualizar(ops) {
     if (!S) return;
     if (ops.some(op => op.t === 'lc' || op.t === 'lc-')) { if (S.modo === 'org') { if (document.activeElement && document.activeElement.id !== 'ogNova') desenharOrg(); return; } if (MUS_MODO === 'form' && document.getElementById('lf')) desenharForm(); else if (ABA === 'mus') desenharLocais(); }
-    if (S.modo === 'org') { desenharOrgResumo(); return; }
+    if (S.modo === 'org') { desenharOrgResumo(); if (ops.some(op => ['m', 'mc', 'i', 'i-'].includes(op.t))) semPular(desenharLista); return; }
     if (ops.some(op => op.t === 'c')) cabecalho();
     if (ABA === 'min') {
       if (ops.some(op => op.t === 'i' || op.t === 'i-' || op.t === 'mc')) semPular(desenharLista);

@@ -37,6 +37,8 @@ function grupoDoCargo(cargo) {
   return 'Músicos';
 }
 const grupoDe = d => d.grupo || grupoDoCargo(d.cargo);
+// examinadoras só aparecem no link das organistas (no link do ministério e músicos, não)
+const ehExam = d => grupoDe(d) === 'Examinadoras';
 const normal = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const txt = (v, max) => String(v == null ? '' : v).slice(0, max || 200);
 const idOk = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v);
@@ -145,6 +147,10 @@ export class SalaPresencaMusical extends DurableObject {
       .map(i => ({ id: i.id, nome: i.nome, cargo: i.cargo || '', cidade: i.cidade || '', bairro: i.bairro || '', grupo: grupoDe(i) }));
     const marcas = {};
     for (const m of this.sql.exec('SELECT i, por FROM marcas WHERE c = ?', c)) marcas[m.i] = meuNoLink(m.por, eu) ? 'meu' : 'v';
+    // link das organistas: só as examinadoras; link do ministério e músicos: sem elas
+    const exam = eu.modo === 'org';
+    const irmaosL = irmaos.filter(i => (i.grupo === 'Examinadoras') === exam), idsL = new Set(irmaosL.map(i => i.id));
+    Object.keys(marcas).forEach(k => { if (!idsL.has(k)) delete marcas[k]; });
     const locais = [...this.sql.exec('SELECT id, dados FROM locais WHERE c = ?', c)].map(x => Object.assign({ id: x.id }, JSON.parse(x.dados))).sort((a, b) => (a.ord || 0) - (b.ord || 0));
     const toca = {};
     for (const t of this.sql.exec('SELECT i, dados FROM toca WHERE c = ?', c)) { const d = JSON.parse(t.dados); toca[t.i] = { inst: d.inst || '', loc: d.loc || '' }; }
@@ -165,9 +171,9 @@ export class SalaPresencaMusical extends DurableObject {
     // com cadastro de localidades: só ele vale (o que foi tirado some dos links)
     const todasLocs = cad.length ? cad.map(x => x.nome).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })) : [...vistas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
     const chamada = { id: c, data: ch.data || '', ocasiao: ch.ocasiao || '', local: ch.local || '', tipo: ch.tipo || 'nomes' };
-    // link das organistas: só as localidades e a contagem (nada do ministério)
-    if (eu.modo === 'org') return { modo: 'org', chamada, irmaos: [], marcas: {}, locais, toca: {}, antes: {}, antesLocs, todasLocs, cadloc: cad };
-    return { modo: '', chamada, irmaos, marcas, locais, toca, antes, antesLocs, todasLocs, cadloc: cad };
+    // link das organistas: as localidades, a contagem e as examinadoras (nada do ministério)
+    if (eu.modo === 'org') return { modo: 'org', chamada, irmaos: irmaosL, marcas, locais, toca: {}, antes: {}, antesLocs, todasLocs, cadloc: cad };
+    return { modo: '', chamada, irmaos: irmaosL, marcas, locais, toca, antes, antesLocs, todasLocs, cadloc: cad };
   }
 
   // pelo link só vale: marcar presença (desmarcar só o que o próprio aparelho marcou),
@@ -176,10 +182,13 @@ export class SalaPresencaMusical extends DurableObject {
     if (!op || typeof op !== 'object') return null;
     // somar/tirar músicos de uma localidade (o link das organistas só mexe no órgão)
     if (op.t === 'l+') { if (op.c !== eu.c) return null; if (eu.modo === 'org' && normal(op.k) !== 'orgao') return null; return op; }
-    if (eu.modo === 'org') return null;
+    const org = eu.modo === 'org';
+    if (org && op.t !== 'm' && op.t !== 'i') return null;
     if (op.t === 'm') {
       const i = troca[op.i] || op.i;
       if (op.c !== eu.c || !idOk(i)) return null;
+      // examinadora só pelo link das organistas; o resto só pelo link do ministério
+      if (this.examId(i, troca) !== org) return null;
       if (!op.v) {
         const m = this.sql.exec('SELECT por FROM marcas WHERE c = ? AND i = ?', op.c, i).toArray();
         if (!m.length) return null;
@@ -192,10 +201,11 @@ export class SalaPresencaMusical extends DurableObject {
       if (!idOk(op.id) || this.existe('irmaos', op.id)) return null;   // quem já está não muda
       const cp = op.campos || {}, nome = txt(cp.nome, 120).replace(/\s+/g, ' ').trim();
       if (!nome) return null;
-      const cargo = CARGOS_LINK.includes(cp.cargo) ? cp.cargo : 'Ancião';
+      const cargo = org ? 'Examinadora' : CARGOS_LINK.includes(cp.cargo) && cp.cargo !== 'Examinadora' ? cp.cargo : 'Ancião';
       // mesmo nome já cadastrado: usa quem já está
       for (const x of this.sql.exec('SELECT id, dados FROM irmaos')) { if (normal(JSON.parse(x.dados).nome) === normal(nome)) { troca[op.id] = x.id; return null; } }
       (troca['#novos'] = troca['#novos'] || new Set()).add(op.id);
+      if (org) (troca['#exam'] = troca['#exam'] || new Set()).add(op.id);
       return { t: 'i', id: op.id, campos: { nome, cargo, grupo: grupoDoCargo(cargo), instrumento: '', cidade: txt(cp.cidade, 80), bairro: txt(cp.bairro, 80) } };
     }
     if (op.t === 'l') { if (op.c !== eu.c) return null; return op; }
@@ -220,18 +230,30 @@ export class SalaPresencaMusical extends DurableObject {
     }
     return null;
   }
+  // é examinadora? (quem foi acrescentado neste mesmo envio ainda não está gravado)
+  examId(i, troca) {
+    if (troca && troca['#novos'] && troca['#novos'].has(i)) return !!(troca['#exam'] && troca['#exam'].has(i));
+    const r = this.sql.exec('SELECT dados FROM irmaos WHERE id = ?', i).toArray();
+    return !!(r.length && ehExam(JSON.parse(r[0].dados)));
+  }
   // o que repassar para quem está pelo link
   paraLink(ops, eu) {
     const out = [];
     let fechar = false;
+    const org = eu.modo === 'org';
+    let exams = null;
+    const examSet = () => exams || (exams = new Set([...this.sql.exec('SELECT id, dados FROM irmaos')].filter(x => ehExam(JSON.parse(x.dados))).map(x => x.id)));
     ops.forEach(op => {
       if (op.t === 'lc' || op.t === 'lc-') { out.push(op.corr ? Object.assign({}, op, { corr: undefined }) : op); return; }   // cadastro de localidades: todos os links
-      if (eu.modo === 'org' && op.t !== 'l' && op.t !== 'l-' && op.t !== 'c' && op.t !== 'c-' && op.t !== 'link-' && op.t !== 'tudo') return;
+      if (org && !['l', 'l-', 'c', 'c-', 'link-', 'tudo', 'm', 'mc', 'i', 'i-'].includes(op.t)) return;
+      // examinadoras: só no link das organistas
+      if (op.t === 'm' && examSet().has(op.i) !== org) return;
+      if (op.t === 'mc') op = Object.assign({}, op, { lista: (op.lista || []).filter(i => examSet().has(i) === org) });
       if ((op.t === 'm' || op.t === 'mc' || op.t === 'l' || op.t === 'l-' || op.t === 'x') && op.c === eu.c) out.push(op.t === 'm' ? Object.assign({}, op, { meu: meuNoLink(op.pc, eu) ? 1 : 0, pc: undefined }) : op.t === 'mc' ? Object.assign({}, op, { donos: undefined, meus: (op.lista || []).filter(i => meuNoLink((op.donos || {})[i], eu)) }) : op);
       else if (op.t === 'c' && op.id === eu.c) out.push({ t: 'c', id: op.id, campos: so(op.campos, ['data', 'ocasiao', 'local', 'tipo']) });
       else if (op.t === 'i') {
         const r = this.sql.exec('SELECT dados FROM irmaos WHERE id = ?', op.id).toArray();
-        if (r.length) { const d = JSON.parse(r[0].dados); out.push(GRUPOS_MIN.includes(grupoDe(d)) ? { t: 'i', id: op.id, campos: { nome: d.nome || '', cargo: d.cargo || '', cidade: d.cidade || '', bairro: d.bairro || '', grupo: grupoDe(d) } } : { t: 'i-', id: op.id }); }
+        if (r.length) { const d = JSON.parse(r[0].dados); out.push(GRUPOS_MIN.includes(grupoDe(d)) && ehExam(d) === org ? { t: 'i', id: op.id, campos: { nome: d.nome || '', cargo: d.cargo || '', cidade: d.cidade || '', bairro: d.bairro || '', grupo: grupoDe(d) } } : { t: 'i-', id: op.id }); }
       } else if (op.t === 'i-') out.push(op);
       else if ((op.t === 'c-' && op.id === eu.c) || (op.t === 'link-' && op.c === eu.c && !this.sql.exec('SELECT 1 FROM links WHERE code = ?', eu.link).toArray().length)) fechar = true;
       else if (op.t === 'tudo') fechar = 'tudo';
