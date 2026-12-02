@@ -218,19 +218,24 @@
         <div class="busca">${ICO('search')}<input id="busca" type="search" placeholder="Procurar nome ou localidade" value="${esc(BUSCA)}" autocomplete="off"></div>
         <select id="fLoc" class="floc" aria-label="Localidade">${opcoesLoc()}</select>
         <div class="lista" id="lista"></div>
-        <form class="novo" id="novo"><h2>Não está na lista? Acrescente</h2>
+        <button type="button" class="fab" id="fabNovo" aria-label="Acrescentar quem não está na lista" title="Acrescentar quem não está na lista">${ICO('plus')}</button>
+        <div class="folha" id="folhaNovo" hidden><div class="folha-c" role="dialog" aria-modal="true" aria-labelledby="folhaNovoT">
+        <form class="novo" id="novo"><h2 id="folhaNovoT">Não está na lista? Acrescente<button type="button" class="folha-x" id="folhaNovoX" aria-label="Fechar">${ICO('x')}</button></h2>
           <input class="s2" id="nNome" placeholder="Nome" autocomplete="off" required aria-label="Nome">
           <select class="s2" id="nCargo" aria-label="Cargo" onchange="var x=document.getElementById('nInst');if(x){x.hidden=/examinador/i.test(this.value);if(x.hidden)x.value=''}">${CARGOS.map(([cg]) => `<option${cg === (window.__ultCargo || 'Ancião') ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
           <input id="nCid" placeholder="Cidade" autocomplete="off" list="dlCid" aria-label="Cidade">
           <input id="nBai" placeholder="Bairro" autocomplete="off" list="dlBai" aria-label="Bairro">
           <select class="s2" id="nInst" aria-label="Instrumento"><option value="">Não tocou (sem instrumento)</option>${INSTRUMENTOS.map(x => `<option>${esc(x)}</option>`).join('')}</select>
-          <button type="submit" class="primary s2">${ICO('check')}Acrescentar presente</button></form>
+          <button type="submit" class="primary s2">${ICO('check')}Acrescentar presente</button></form></div></div>
         <p class="dica">Toque em <b>Presente</b> em quem veio e, se o irmão tocou, escolha o instrumento. Quem marcou a presença de um irmão é o único que pode tirar a presença ou trocar o instrumento dele; e não dá para mudar quem já está na lista.</p>
         <datalist id="dlCid">${[...new Set(S.irmaos.map(i => i.cidade).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
         <datalist id="dlBai">${[...new Set(S.irmaos.map(i => i.bairro).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
       document.getElementById('busca').addEventListener('input', e => { BUSCA = e.target.value; desenharLista(); });
       document.getElementById('fLoc').addEventListener('change', e => { LOC = e.target.value; desenharLista(); });
       document.getElementById('novo').addEventListener('submit', e => { e.preventDefault(); acrescentar(); });
+      document.getElementById('fabNovo').addEventListener('click', abrirFolha);
+      document.getElementById('folhaNovoX').addEventListener('click', fecharFolha);
+      document.getElementById('folhaNovo').addEventListener('click', e => { if (e.target.id === 'folhaNovo') fecharFolha(); });
       desenharLista();
     } else if (MUS_MODO === 'form') {
       el.innerHTML = `<div class="cont" id="contMus"></div><div id="lf"></div><div class="dica" id="tots"></div>`;
@@ -604,6 +609,10 @@
     if (row && i) { const t = document.createElement('div'); t.innerHTML = linha(i); row.replaceWith(t.firstElementChild); }
     contMin();
   }
+  // bolinha "+" da aba Ministério: abre a folha para acrescentar quem não está na lista
+  function abrirFolha() { const f = document.getElementById('folhaNovo'); if (!f) return; f.hidden = false; document.body.classList.add('folha-on'); setTimeout(() => { const n = document.getElementById('nNome'); if (n) n.focus(); }, 30); }
+  function fecharFolha() { const f = document.getElementById('folhaNovo'); if (f) f.hidden = true; document.body.classList.remove('folha-on'); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const f = document.getElementById('folhaNovo'); if (f && !f.hidden) fecharFolha(); } });
   function acrescentar() {
     const nome = bonito(document.getElementById('nNome').value); if (!nome) return;
     const cargo = document.getElementById('nCargo').value; window.__ultCargo = cargo;
@@ -621,7 +630,7 @@
     BUSCA = ''; document.getElementById('busca').value = '';
     semPular(desenharLista);
     const row = document.querySelector(`.row[data-id="${i.id}"]`); if (row) { row.classList.add('novo-r'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-    document.getElementById('nNome').focus({ preventScroll: true });
+    fecharFolha();
     toast(ops.some(o => o.t === 'i') ? `${i.nome} acrescentado e marcado presente.` : `${i.nome} já estava na lista: marcado presente.`);
   }
   function addLocal(nome) {

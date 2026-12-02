@@ -892,6 +892,10 @@ async function limparMarcas() {
 }
 // Ensaio Regional: acrescenta alguém do ministério direto na chamada (só nome e cargo,
 // sem localidade) e já marca presente; o campo fica pronto para o próximo
+// bolinha "+" do passo Ministério: abre a folha para acrescentar quem não está na lista
+function abrirFolhaMin() { const f = document.getElementById('folhaMin'); if (!f) return; f.hidden = false; document.body.classList.add('pm-folha-on'); setTimeout(() => { const n = document.getElementById('rNome'); if (n) n.focus(); }, 30); }
+function fecharFolhaMin() { const f = document.getElementById('folhaMin'); if (f) f.hidden = true; document.body.classList.remove('pm-folha-on'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const f = document.getElementById('folhaMin'); if (f && !f.hidden) fecharFolhaMin(); } });
 function addMinisterio() {
   const c = CHAM(), inp = document.getElementById('rNome'), sel = document.getElementById('rCargo'); if (!c || !inp) return;
   const nome = nomeBonito(inp.value); if (!nome) { inp.focus(); return; }
@@ -907,7 +911,7 @@ function addMinisterio() {
   inp.value = ''; ['rCid', 'rBai', 'rLoc'].forEach(id => { const x = document.getElementById(id); if (x) x.value = ''; }); FILTRO.q = ''; const b = document.getElementById('busca'); if (b) b.value = '';
   semPular(desenharLinhas); atualizarContagem(); atualizarTotais(); atualizarDatalists();
   const row = document.querySelector(`.pm-row[data-id="${i.id}"]`); if (row) row.classList.add('remoto');
-  inp.focus();
+  if (document.getElementById('folhaMin')) { fecharFolhaMin(); if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else inp.focus();
   UI.toast(`${i.nome} (${i.cargo}) acrescentado e marcado presente.`, 'ok');
 }
 function abrirNovoIrmao() { const b = document.getElementById('novoIrmao'); b.hidden = false; const n = document.getElementById('nNome'); n.value = FILTRO.q || ''; n.focus(); b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
@@ -1510,14 +1514,20 @@ function desenharRegional(c, el) {
         <div class="pm-seg" role="group">${[['', 'Todos'], ['v', 'Presentes'], ['n', 'Ausentes']].map(([v, r]) => `<button type="button" class="${FILTRO.so === v ? 'on' : ''}" onclick="FILTRO.so='${v}';desenharLinhas()">${r}</button>`).join('')}</div>
       </div>
       <div class="pm-lista" id="linhas"></div>
-      <form class="pm-rapido" onsubmit="event.preventDefault();addMinisterio()" aria-label="Acrescentar alguém do ministério">
-        <input id="rNome" placeholder="Nome de quem veio e não está na lista" autocomplete="off" aria-label="Nome">
-        <select id="rCargo" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${cg === CATS_MIN[MIN_CAT][1] ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
-      ${selLocMin('id="rLoc" aria-label="Localidade"', '', c)}
-        <button type="submit" class="primary">${ICO('check')}Acrescentar presente</button>
-      </form>
       <div class="linha-b"><button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button><button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button></div>
     </section>
+    <button type="button" class="pm-fab" onclick="abrirFolhaMin()" aria-label="Acrescentar quem não está na lista" title="Acrescentar quem não está na lista">${ICO('plus')}</button>
+    <div class="pm-folha" id="folhaMin" hidden onclick="if(event.target===this)fecharFolhaMin()">
+      <div class="pm-folha-c" role="dialog" aria-modal="true" aria-labelledby="folhaMinT">
+        <div class="pm-folha-t"><b id="folhaMinT">Não está na lista? Acrescente</b><button type="button" class="pm-folha-x" onclick="fecharFolhaMin()" aria-label="Fechar">${ICO('x')}</button></div>
+        <form class="pm-rapido" onsubmit="event.preventDefault();addMinisterio()" aria-label="Acrescentar alguém do ministério">
+          <input id="rNome" placeholder="Nome de quem veio e não está na lista" autocomplete="off" aria-label="Nome">
+          <select id="rCargo" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${cg === CATS_MIN[MIN_CAT][1] ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
+          ${selLocMin('id="rLoc" aria-label="Localidade"', '', c)}
+          <button type="submit" class="primary">${ICO('check')}Acrescentar presente</button>
+        </form>
+      </div>
+    </div>
   </div>
 
   <div class="pm-passo${n === 3 ? ' on' : ''}" data-p="3">
