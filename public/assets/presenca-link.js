@@ -404,7 +404,7 @@
     const falta = !LF.loc ? 'Escolha a localidade' : !n ? 'Toque nos instrumentos' : '';
     el.innerHTML = `<div class="lf-b-txt"><b>${falta && !(org && LF.loc) ? falta : (org ? 'Organistas' : 'Para lançar')}</b><small>${LF.loc ? itens || '—' : 'escolha acima'}</small></div>
       ${!org && n ? `<button type="button" class="lf-b-limpar" data-lflimpa>Limpar</button>` : ''}
-      <button type="button" class="primary lf-b-ok" id="lfOk"${LF.loc && n ? '' : ' disabled'}>${ICO('check')}Lançar${n ? ' ' + n : ''}</button>`;
+      <button type="button" class="primary lf-b-ok" id="lfOk"${LF.loc && n ? '' : ' disabled'}>${ICO('check')}Lançar${n ? ' ' + n : ''}</button>`;    fabAcimaDaBarra();
   }
   function atualizarBotao(k) {
     document.querySelectorAll(`[data-lf="${CSS.escape(k)}"]`).forEach(b => { const t = document.createElement('div'); t.innerHTML = botaoInst(k); b.replaceWith(t.firstChild); });
@@ -501,16 +501,25 @@
       <h2 class="sec">Organistas por localidade</h2><div class="og-lista" id="ogLista"></div>
       <h2 class="sec">Examinadoras <em class="og-n" id="contMin"></em></h2>
       <div class="lista" id="lista"></div>
-      <form class="novo og-novo" id="ogExam"><h2>Examinadora não está na lista? Acrescente</h2>
+      <button type="button" class="fab" id="fabExam" aria-label="Acrescentar examinadora que não está na lista" title="Acrescentar examinadora que não está na lista">${ICO('plus')}</button>
+      <div class="folha" id="folhaExam" hidden><div class="folha-c" role="dialog" aria-modal="true" aria-labelledby="folhaExamT">
+      <form class="novo" id="ogExam"><h2 id="folhaExamT">Examinadora não está na lista? Acrescente<button type="button" class="folha-x" id="folhaExamX" aria-label="Fechar">${ICO('x')}</button></h2>
         <input class="s2" id="eNome" placeholder="Nome" autocomplete="off" required aria-label="Nome da examinadora">
         <input id="eCid" placeholder="Cidade" autocomplete="off" aria-label="Cidade">
         <input id="eBai" placeholder="Bairro" autocomplete="off" aria-label="Bairro">
-        <button type="submit" class="primary s2">${ICO('check')}Acrescentar presente</button></form>
+        <button type="submit" class="primary s2">${ICO('check')}Acrescentar presente</button></form></div></div>
       <p class="dica">Escolha a quantidade e, embaixo, a localidade; depois toque em <b>Lançar</b>. Errou? Toque em <b>desfazer</b> no que acabou de lançar.</p>
       <div class="lf-espaco" aria-hidden="true"></div><div class="lf-barra" id="ogBarra" role="region" aria-label="Localidade e lançar">${barraLocHTML('ogLoc')}<div class="lf-b-linha" id="lfBarInfo"></div></div>`;
     desenharOrgResumo(); lfFeed(); lfBarra(); desenharLista();
     document.getElementById('ogExam').addEventListener('submit', e => { e.preventDefault(); acrescentarExam(); });
+    document.getElementById('fabExam').addEventListener('click', () => abrirFolha('folhaExam', 'eNome'));
+    document.getElementById('folhaExamX').addEventListener('click', () => fecharFolha('folhaExam'));
+    document.getElementById('folhaExam').addEventListener('click', e => { if (e.target.id === 'folhaExam') fecharFolha('folhaExam'); });
+    fabAcimaDaBarra();
   }
+  // a bolinha fica logo acima da barra de lançar (que também segue a tela)
+  function fabAcimaDaBarra() { const f = document.getElementById('fabExam'), b = document.getElementById('ogBarra'); if (f && b) f.style.bottom = (b.offsetHeight + 14) + 'px'; }
+  window.addEventListener('resize', fabAcimaDaBarra);
   // link das organistas: acrescentar uma examinadora que não está na lista (já presente)
   function acrescentarExam() {
     const n = document.getElementById('eNome'), nome = bonito(n.value); if (!nome) return;
@@ -520,7 +529,9 @@
     if (!S.marcas[i.id]) { S.marcas[i.id] = 'meu'; ops.push({ t: 'm', c: S.chamada.id, i: i.id, v: 1 }); }
     if (ops.length) enviar(ops);
     ['eNome', 'eCid', 'eBai'].forEach(id => { document.getElementById(id).value = ''; });
+    fecharFolha('folhaExam');
     semPular(desenharLista);
+    const row = document.querySelector(`.row[data-id="${i.id}"]`); if (row) { row.classList.add('novo-r'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     toast(ops.some(o => o.t === 'i') ? `${i.nome} acrescentada e marcada presente.` : `${i.nome} já estava na lista: marcada presente.`);
   }
   function desenharOrgResumo() {
@@ -631,9 +642,9 @@
     contMin();
   }
   // bolinha "+" da aba Ministério: abre a folha para acrescentar quem não está na lista
-  function abrirFolha() { const f = document.getElementById('folhaNovo'); if (!f) return; f.hidden = false; document.body.classList.add('folha-on'); setTimeout(() => { const n = document.getElementById('nNome'); if (n) n.focus(); }, 30); }
-  function fecharFolha() { const f = document.getElementById('folhaNovo'); if (f) f.hidden = true; document.body.classList.remove('folha-on'); }
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const f = document.getElementById('folhaNovo'); if (f && !f.hidden) fecharFolha(); } });
+  function abrirFolha(fid, campo) { const f = document.getElementById(typeof fid === 'string' ? fid : 'folhaNovo'); if (!f) return; f.hidden = false; document.body.classList.add('folha-on'); setTimeout(() => { const n = document.getElementById(typeof campo === 'string' ? campo : 'nNome'); if (n) n.focus(); }, 30); }
+  function fecharFolha(fid) { const f = document.getElementById(typeof fid === 'string' ? fid : 'folhaNovo'); if (f) f.hidden = true; document.body.classList.remove('folha-on'); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') ['folhaNovo', 'folhaExam'].forEach(id => { const f = document.getElementById(id); if (f && !f.hidden) fecharFolha(id); }); });
   function acrescentar() {
     const nome = bonito(document.getElementById('nNome').value); if (!nome) return;
     const cargo = document.getElementById('nCargo').value; window.__ultCargo = cargo;
