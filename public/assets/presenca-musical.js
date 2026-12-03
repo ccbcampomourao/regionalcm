@@ -366,53 +366,8 @@ async function importarPDF(ev) {
   UI.toast(`Relatório importado: ${DB.irmaos.length} irmãos na lista.`, { type: 'ok', action: { label: 'Desfazer', icon: 'undo', fn: () => { DB = normalizar(JSON.parse(antes)); guardar(); desenharTudo(); } } });
 }
 
-/* ---------- Relatório de Igrejas: ministério, encarregados e localidades ---------- */
-const REG_IGR = { campomourao: 'Campo Mourão', cianorte: 'Cianorte', ubirata: 'Ubiratã', pitanga: 'Pitanga', goioere: 'Goioerê', ivaipora: 'Ivaiporã' };
-let REL_IGR = null, REL_DADOS = null, _relLendo = null;
-// lê o relatório de cada região a que a pessoa tem acesso (do aparelho ou da nuvem, o mais novo)
-async function lerRelatorios() {
-  const out = [];
-  for (const r of Object.keys(REG_IGR)) {
-    let loc = null, nuv = null;
-    try { loc = JSON.parse(localStorage.getItem('ccb_igrejas_' + r) || 'null'); } catch (e) {}
-    if (temSessao()) { try { const d = await api('lista-load', { regiao: r, nome: '_igrejas.json' }); nuv = typeof d.conteudo === 'string' ? JSON.parse(d.conteudo) : d.conteudo; } catch (e) {} }
-    const ok = d => d && Array.isArray(d.igrejas) && d.igrejas.length;
-    const d = ok(loc) && (!ok(nuv) || (loc.atualizado || 0) >= (nuv.atualizado || 0)) ? loc : ok(nuv) ? nuv : null;
-    if (d) out.push(...d.igrejas);
-  }
-  return out;
-}
-const nomeLocalidade = g => [nomeBonito(g.cidade || ''), nomeBonito(g.nome || '')].filter(Boolean).filter((x, k, l) => k === 0 || norm(x) !== norm(l[0])).join(' - ');
-async function carregarRelatorio(forcar) {
-  if (REL_DADOS && !forcar) return REL_DADOS;
-  if (!_relLendo) _relLendo = lerRelatorios().then(igs => { REL_DADOS = igs; REL_IGR = igs.map(nomeLocalidade).filter(Boolean); atualizarDatalists(); return igs; }).finally(() => { _relLendo = null; });
-  return _relLendo;
-}
-async function puxarMinisterio() {
-  const igs = await carregarRelatorio(true);
-  if (!igs.length) { UI.toast('Não achei o Relatório de Igrejas (nem neste aparelho, nem na nuvem). Abra o Relatório de Igrejas uma vez, ou peça acesso a ele.', 'error'); return; }
-  const CAMPOS = [['anciaes', 'Ancião', 'Ministério'], ['diaconos', 'Diácono', 'Ministério'], ['coopOficio', 'Cooperador do Ofício Ministerial', 'Ministério'], ['coopJovens', 'Cooperador de Jovens e Menores', 'Ministério'], ['encRegionais', 'Encarregado Regional', 'Encarregados'], ['encLocais', 'Encarregado Local', 'Encarregados'], ['examinadoras', 'Examinadora', 'Examinadoras']];
-  const achados = new Map();   // nome -> {cargo, grupo, cidade, bairro} (fica o cargo mais alto)
-  igs.forEach(g => CAMPOS.forEach(([k, cargo, grupo], ord) => (g[k] || []).forEach(n => {
-    n = nomeBonito(String(n || '').replace(/\s+/g, ' ').trim()); if (!n) return;
-    const ant = achados.get(norm(n));
-    if (!ant || ord < ant.ord) achados.set(norm(n), { nome: n, cargo, grupo, ord, cidade: nomeBonito(g.cidade || ''), bairro: nomeBonito(g.nome || '') });
-  })));
-  if (!achados.size) { UI.toast('O Relatório de Igrejas ainda não tem ministério nem encarregados.', 'info'); return; }
-  const porNome = new Map(DB.irmaos.map(i => [norm(i.nome), i]));
-  let novos = 0, mudou = 0;
-  achados.forEach((a, k) => { const i = porNome.get(k); if (!i) novos++; else if (i.cargo !== a.cargo || i.grupo !== a.grupo) mudou++; });
-  if (!novos && !mudou) { UI.toast(`O ministério já está igual ao Relatório de Igrejas (${achados.size}).`, 'ok'); return; }
-  if (!(await UI.confirm('Puxar do Relatório de Igrejas?', `${achados.size} do ministério e encarregados no relatório: ${novos} ${novos === 1 ? 'novo' : 'novos'}${mudou ? `, ${mudou} com cargo ou grupo atualizado` : ''}. Ninguém é apagado.`, { ok: 'Puxar' }))) return;
-  const antes = JSON.stringify(DB);
-  achados.forEach((a, k) => {
-    const i = porNome.get(k);
-    if (i) { i.cargo = a.cargo; i.grupo = a.grupo; if (!i.cidade) i.cidade = a.cidade; if (!i.bairro) i.bairro = a.bairro; }
-    else DB.irmaos.push({ id: novoId(), nome: a.nome, instrumento: '', cidade: a.cidade, bairro: a.bairro, cargo: a.cargo, grupo: a.grupo });
-  });
-  guardar(); semPular(desenharTudo); atualizarDatalists();
-  UI.toast(`Ministério e encarregados puxados do Relatório de Igrejas: ${achados.size}.`, { type: 'ok', action: { label: 'Desfazer', icon: 'undo', fn: () => { DB = normalizar(JSON.parse(antes)); guardar(); desenharTudo(); } } });
-}
+/* O ministério tem cadastro próprio (aba Ministério). Não puxa mais nada do Relatório de Igrejas. */
+const REL_IGR = null;
 
 /* ---------- abas e lista lateral ---------- */
 function togMenu(ev, id) { ev.stopPropagation(); const m = document.getElementById(id); const ab = m.classList.contains('open'); document.querySelectorAll('.menu.open').forEach(x => x.classList.remove('open')); if (!ab) m.classList.add('open'); }
@@ -425,6 +380,7 @@ function mudarAba(a) {
   document.getElementById('abaIrm').hidden = a !== 'irm';
   document.getElementById('abaRes').hidden = a !== 'res';
   const al = document.getElementById('abaLoc'); if (al) al.hidden = a !== 'loc';
+  const am = document.getElementById('abaMin'); if (am) am.hidden = a !== 'min';
   try { localStorage.setItem(KEY + '_aba', a); } catch (e) {}
   desenharTudo();
   if (window.AppBar && AppBar.atualizar) AppBar.atualizar();
@@ -433,6 +389,7 @@ function desenharTudo() {
   if (EM_CHAM()) { desenharLista(); desenharChamada(); }
   else if (ABA === 'irm') desenharIrmaos();
   else if (ABA === 'loc') desenharLocalidades();
+  else if (ABA === 'min') desenharMinCad();
   else desenharResumo();
   mostrarEstado();
 }
@@ -540,7 +497,7 @@ function desenharChamada() {
   </section>
   ${reg ? blocoLink(c) : ''}
   <section class="bloco"><h3><span class="bi">${ICO('users')}</span><span>${reg ? 'Ministério' : 'Irmãos'}<br><small>${reg ? 'Escolha o ministério, toque em Presente e, se o irmão tocou, escolha o instrumento' : 'Por grupo, em ordem alfabética · toque em Presente; quem não for marcado fica como ausente'}</small></span><em id="emFiltro">${lst.length} de ${k.t}</em></h3>
-    ${reg && !k.t ? `<div class="pm-imp">${ICO('users')}<div><b>Ainda não há ministério na lista</b><small>Puxe os anciães, diáconos, cooperadores e encarregados do Relatório de Igrejas (ou acrescente um por um).</small></div><button type="button" class="primary" onclick="puxarMinisterio()">${ICO('refresh')}Puxar do Relatório</button></div>` : ''}
+    ${reg && !k.t ? `<div class="pm-imp">${ICO('users')}<div><b>Ainda não há ministério cadastrado</b><small>Cadastre os anciães, diáconos, cooperadores, encarregados e examinadoras na aba Ministério (ou acrescente aqui quem veio).</small></div><button type="button" class="primary" onclick="mudarAba('min')">${ICO('users')}Cadastrar o ministério</button></div>` : ''}
     ${reg ? '<div class="pm-cats" id="pmCats" role="tablist" aria-label="Ministério"></div>' : ''}
     <div class="pm-filtros">
       <div class="pm-busca">${ICO('search')}<input id="busca" type="search" placeholder="Procurar nome ou localidade…" value="${esc(FILTRO.q)}" oninput="FILTRO.q=this.value;desenharLinhas()"></div>
@@ -557,7 +514,7 @@ function desenharChamada() {
     </form>` : ''}
     <div class="linha-b">
       ${reg ? '' : `<button type="button" onclick="abrirNovoIrmao()">${ICO('plus')}Irmão que não está na lista</button>`}
-      ${reg ? `<button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button>` : ''}
+      ${reg ? `<button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="mudarAba('min')">${ICO('users')}Cadastro do ministério</button>` : ''}
       <button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button>
     </div>
     <div class="pm-novo" id="novoIrmao" hidden>
@@ -595,7 +552,7 @@ function desenharChamada() {
     </div>
     <div class="pm-rel-wrap" id="pmTotais"></div></section>` : ''}`;
   desenharLinhas();
-  if (reg) { desenharLocais(); atualizarTotais(); carregarRelatorio(false); }
+  if (reg) { desenharLocais(); atualizarTotais(); }
 }
 function contagemHTML(k, c) {
   const pct = k.t ? Math.round(k.v * 100 / k.t) : 0;
@@ -613,7 +570,7 @@ const ehExam = i => !!i && /examinador/.test(norm(i.cargo || ''));
 const daCat = k => DB.irmaos.filter(i => catDe(i) === k).sort(ordemNome);
 const locPadrao = i => [i.cidade, i.bairro].map(x => String(x || '').trim()).filter(Boolean).join(' - ');
 /* localidades "linkadas": uma lista só, com o mesmo nome no ministério e nos músicos.
-   Ordem de preferência do nome: as desta chamada, as dos outros ensaios, o Relatório de Igrejas e o cadastro dos irmãos. */
+   Ordem de preferência do nome: as desta chamada, as dos outros ensaios, e o cadastro dos irmãos. */
 function locaisDerivadas(c) {
   const m = new Map(), pos = n => { n = String(n || '').replace(/\s+/g, ' ').trim(); if (n && !m.has(norm(n))) m.set(norm(n), n); };
   if (c) (c.locais || []).forEach(l => pos(l.nome));
@@ -686,7 +643,7 @@ function desenharLinhas() {
     const num = new Map(todos.map((i, n) => [i.id, n + 1])), lst = filtrar(todos, c);
     let h = '', g0 = -1;
     lst.forEach(i => { const k = catDe(i); if (geral && k !== g0) { g0 = k; const nesta = lst.filter(x => catDe(x) === k); h += `<div class="pm-gh">${esc(CATS_MIN[k][0])} <em>${nesta.filter(x => c.marcas[x.id] === 'v').length} de ${nesta.length} presentes</em></div>`; } h += linhaHTML(i, num.get(i.id), c); });
-    el.innerHTML = lst.length ? h : `<div class="vazio">${todos.length ? 'Ninguém com essa busca.' + (geral ? ' Acrescente abaixo quem veio e não está na lista.' : '') : `Nenhum irmão em ${esc(CATS_MIN[MIN_CAT][0])} no cadastro. Puxe do Relatório de Igrejas ou acrescente abaixo.`}</div>`;
+    el.innerHTML = lst.length ? h : `<div class="vazio">${todos.length ? 'Ninguém com essa busca.' + (geral ? ' Acrescente abaixo quem veio e não está na lista.' : '') : `Nenhum irmão em ${esc(CATS_MIN[MIN_CAT][0])} no cadastro. Cadastre na aba Ministério ou acrescente abaixo.`}</div>`;
     const em = document.getElementById('emFiltro'); if (em) em.textContent = geral ? `${lst.length} encontrados em todos os ministérios` : `${lst.length} de ${todos.length}`;
     const cs = document.getElementById('pmCats'); if (cs) cs.classList.toggle('busca', geral);
     document.querySelectorAll('.pm-seg button').forEach((b, i) => b.classList.toggle('on', ['', 'v', 'n'][i] === FILTRO.so));
@@ -701,7 +658,7 @@ function desenharLinhas() {
     if (g !== g0) { g0 = g; const nesta = lst.filter(x => subcat(c, x) === g).length; h += `<div class="pm-gh">${esc(g)} <em>${nesta === tot[g] ? tot[g] : nesta + ' de ' + tot[g]}</em></div>`; }
     h += linhaHTML(i, num.get(i.id), c);
   });
-  el.innerHTML = lst.length ? h : `<div class="vazio">${todos.length ? 'Ninguém com esse filtro.' : (c.tipo === 'regional' ? 'Ninguém do ministério ainda. Puxe do Relatório de Igrejas ou acrescente abaixo.' : DB.irmaos.length ? 'Nenhum irmão nos grupos escolhidos.' : 'Nenhum irmão cadastrado ainda. Importe o relatório na aba Irmãos ou acrescente abaixo.')}</div>`;
+  el.innerHTML = lst.length ? h : `<div class="vazio">${todos.length ? 'Ninguém com esse filtro.' : (c.tipo === 'regional' ? 'Ninguém do ministério ainda. Cadastre na aba Ministério ou acrescente abaixo.' : DB.irmaos.length ? 'Nenhum irmão nos grupos escolhidos.' : 'Nenhum irmão cadastrado ainda. Importe o relatório na aba Irmãos ou acrescente abaixo.')}</div>`;
   const em = document.getElementById('emFiltro'); if (em) em.textContent = `${lst.length} de ${todos.length}`;
   document.querySelectorAll('.pm-seg button').forEach((b, i) => b.classList.toggle('on', ['', 'v', 'n'][i] === FILTRO.so));
 }
@@ -974,15 +931,15 @@ document.addEventListener('change', e => {
 
 /* ---------- irmãos (cadastro) ---------- */
 let BUSCA_GRUPO = '';
-const filtroIrm = () => { const q = norm(BUSCA_IRM); return irmaosOrdenados().filter(i => (!BUSCA_GRUPO || i.grupo === BUSCA_GRUPO) && (!q || norm(i.nome + ' ' + i.instrumento + ' ' + i.cidade + ' ' + i.bairro + ' ' + i.grupo + ' ' + i.cargo).includes(q))); };
+const filtroIrm = () => { const q = norm(BUSCA_IRM); return irmaosOrdenados().filter(i => catDe(i) < 0 && (!BUSCA_GRUPO || i.grupo === BUSCA_GRUPO) && (!q || norm(i.nome + ' ' + i.instrumento + ' ' + i.cidade + ' ' + i.bairro + ' ' + i.grupo + ' ' + i.cargo).includes(q))); };
 function desenharIrmaos() {
   const el = document.getElementById('irm');
-  const grupos = gruposUsados();
-  el.innerHTML = `<section class="bloco"><h3><span class="bi">${ICO('music')}</span><span>Irmãos da parte musical<br><small>Em ordem alfabética · as mudanças valem para todas as chamadas</small></span><em>${DB.irmaos.length} irmãos</em></h3>
+  const grupos = [...new Set(DB.irmaos.filter(i => catDe(i) < 0).map(i => i.grupo || 'Músicos'))].sort((a, b) => ordemGrupo(a) - ordemGrupo(b) || a.localeCompare(b, 'pt-BR'));
+  el.innerHTML = `<section class="bloco"><h3><span class="bi">${ICO('music')}</span><span>Irmãos da parte musical<br><small>Em ordem alfabética · as mudanças valem para todas as chamadas</small></span><em>${DB.irmaos.filter(i => catDe(i) < 0).length} irmãos</em></h3>
     <div class="pm-imp">${ICO('upload')}<div><b>Importar o “Relatório de Membros” (PDF)</b><small>O PDF do sistema musical, com Nome, Instrumento e Localidade. Quem já está aqui é atualizado; os novos entram; ninguém é apagado.</small></div><button type="button" class="primary" onclick="document.getElementById('arqPDF').click()">${ICO('upload')}Escolher PDF</button></div>
-    <div class="pm-imp">${ICO('users')}<div><b>Ministério e encarregados do Relatório de Igrejas</b><small>Anciães, diáconos, cooperadores e encarregados regionais e locais entram no grupo certo (Ministério ou Encarregados), com a localidade. Usado na chamada do Ensaio Regional.</small></div><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Puxar do Relatório</button></div>
+    <div class="pm-imp">${ICO('users')}<div><b>O ministério fica na aba Ministério</b><small>Anciães, diáconos, cooperadores, encarregados e examinadoras têm cadastro próprio, separado dos músicos.</small></div><button type="button" onclick="mudarAba('min')">${ICO('users')}Abrir o Ministério</button></div>
     <div class="pm-filtros"><div class="pm-busca">${ICO('search')}<input type="search" placeholder="Procurar…" value="${esc(BUSCA_IRM)}" oninput="BUSCA_IRM=this.value;desenharIrmaosLinhas()"></div></div>
-    <div class="pm-chips" style="margin:0 0 10px"><button type="button" class="pm-chip${BUSCA_GRUPO ? '' : ' on'}" onclick="BUSCA_GRUPO='';desenharIrmaos()">Todos <em>${DB.irmaos.length}</em></button>${grupos.map(g => `<button type="button" class="pm-chip${BUSCA_GRUPO === g ? ' on' : ''}" data-g="${esc(g)}" onclick="BUSCA_GRUPO=this.dataset.g;desenharIrmaos()">${esc(g)} <em>${DB.irmaos.filter(i => i.grupo === g).length}</em></button>`).join('')}</div>
+    <div class="pm-chips" style="margin:0 0 10px"><button type="button" class="pm-chip${BUSCA_GRUPO ? '' : ' on'}" onclick="BUSCA_GRUPO='';desenharIrmaos()">Todos <em>${DB.irmaos.filter(i => catDe(i) < 0).length}</em></button>${grupos.map(g => `<button type="button" class="pm-chip${BUSCA_GRUPO === g ? ' on' : ''}" data-g="${esc(g)}" onclick="BUSCA_GRUPO=this.dataset.g;desenharIrmaos()">${esc(g)} <em>${DB.irmaos.filter(i => i.grupo === g).length}</em></button>`).join('')}</div>
     <div class="pm-tab" id="irmLinhas"></div>
     <div class="linha-b"><button type="button" class="primary" onclick="novoIrmao()">${ICO('plus')}Acrescentar irmão</button></div></section>`;
   desenharIrmaosLinhas();
@@ -1506,7 +1463,7 @@ function desenharRegional(c, el) {
 
   <div class="pm-passo${n === 2 ? ' on' : ''}" data-p="2">
     <section class="bloco"><h3><span class="bi">${ICO('users')}</span><span>Ministério<br><small>Procure pelo nome, cargo ou localidade e toque para marcar</small></span><em id="emFiltro"></em></h3>
-      ${!k.t ? `<div class="pm-imp">${ICO('users')}<div><b>Ainda não há ministério na lista</b><small>Puxe os anciães, diáconos, cooperadores e encarregados do Relatório de Igrejas (ou acrescente um por um).</small></div><button type="button" class="primary" onclick="puxarMinisterio()">${ICO('refresh')}Puxar do Relatório</button></div>` : ''}
+      ${!k.t ? `<div class="pm-imp">${ICO('users')}<div><b>Ainda não há ministério cadastrado</b><small>Cadastre os anciães, diáconos, cooperadores, encarregados e examinadoras na aba Ministério (ou acrescente aqui quem veio).</small></div><button type="button" class="primary" onclick="mudarAba('min')">${ICO('users')}Cadastrar o ministério</button></div>` : ''}
       <div class="pm-cats" id="pmCats" role="tablist" aria-label="Ministério"></div>
       <div class="pm-filtros">
         <div class="pm-busca">${ICO('search')}<input id="busca" type="search" placeholder="Procurar nome ou localidade…" value="${esc(FILTRO.q)}" oninput="FILTRO.q=this.value;desenharLinhas()"></div>
@@ -1514,7 +1471,7 @@ function desenharRegional(c, el) {
         <div class="pm-seg" role="group">${[['', 'Todos'], ['v', 'Presentes'], ['n', 'Ausentes']].map(([v, r]) => `<button type="button" class="${FILTRO.so === v ? 'on' : ''}" onclick="FILTRO.so='${v}';desenharLinhas()">${r}</button>`).join('')}</div>
       </div>
       <div class="pm-lista" id="linhas"></div>
-      <div class="linha-b"><button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="puxarMinisterio()">${ICO('refresh')}Atualizar do Relatório de Igrejas</button><button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button></div>
+      <div class="linha-b"><button type="button" onclick="editarMinisterio()">${ICO('edit')}Editar ministério</button><button type="button" onclick="mudarAba('min')">${ICO('users')}Cadastro do ministério</button><button type="button" onclick="limparMarcas()">${ICO('undo')}Limpar marcações</button></div>
     </section>
     <button type="button" class="pm-fab" onclick="abrirFolhaMin()" aria-label="Acrescentar quem não está na lista" title="Acrescentar quem não está na lista">${ICO('plus')}</button>
     <div class="pm-folha" id="folhaMin" hidden onclick="if(event.target===this)fecharFolhaMin()">
@@ -1553,7 +1510,7 @@ function desenharRegional(c, el) {
     </section>
   </div>
   <div class="pm-passo-nav" id="pmPassoNav">${navPassoHTML(n)}</div>`;
-  desenharLinhas(); desenharLocais(); atualizarTotais(); qcDesenhar(); carregarRelatorio(false);
+  desenharLinhas(); desenharLocais(); atualizarTotais(); qcDesenhar();
 }
 
 /* ---------- passo 1: sugestões ---------- */
@@ -1771,7 +1728,6 @@ function desenharLocalidades() {
     <form class="pm-lc-nova" id="lcNovaF"><input id="lcNova" placeholder="Nova localidade: Cidade - Bairro (ex.: Peabiru - Central)" autocomplete="off" aria-label="Nova localidade"><button type="submit" class="primary">${ICO('plus')}Pôr na lista</button></form>
     <div class="pm-busca" style="margin-bottom:10px">${ICO('search')}<input id="lcBusca" type="search" placeholder="Procurar localidade…" value="${esc(LC.q)}" aria-label="Procurar localidade"></div>
     <div id="lcLista">${reg.filter(x => casa(x.nome)).map(x => `<div class="pm-lc"><input data-lcn="${x.id}" value="${esc(x.nome)}" aria-label="Nome da localidade" autocomplete="off"><small>${usoTxt(u.get(norm(x.nome)))}</small><button type="button" class="danger" data-lcx="${x.id}">${ICO('trash')}<span>Tirar</span></button></div>`).join('') || '<p class="dica">Nenhuma localidade na lista.</p>'}</div>
-    ${(REL_IGR || []).some(n => !tem.has(norm(n))) ? `<div class="linha-b"><button type="button" onclick="lcDoRelatorio()">${ICO('refresh')}Pôr as que faltam do Relatório de Igrejas (${(REL_IGR || []).filter(n => !tem.has(norm(n))).length})</button></div>` : ''}
   </section>
   ${fora.length ? `<section class="bloco"><h3><span class="bi">${ICO('alert')}</span><span>Nomes fora da lista<br><small>Nomes antigos que ainda aparecem em ensaios ou no ministério. Troque para um da lista (junta e soma os números) ou ponha na lista.</small></span><em>${fora.length}</em></h3>
     ${fora.filter(x => casa(x.nome)).map(x => `<div class="pm-lc fora"><span><b>${esc(x.nome)}</b><span class="q">${usoTxt(x)}</span></span><select data-lct="${esc(x.nome)}" aria-label="Trocar ${esc(x.nome)} para"><option value="">Trocar para…</option>${opts}</select><button type="button" data-lcp="${esc(x.nome)}">${ICO('plus')}Pôr na lista</button></div>`).join('')}
@@ -1790,7 +1746,6 @@ function trocarLocEmTudo(velho, novo) {
   guardar();
   setTimeout(() => mexidas.forEach(c => { JUNTADAS.delete(c.id); juntarRepetidas(c, true); }), 400);
 }
-function lcDoRelatorio() { const tem = new Set((DB.cadloc || []).map(x => norm(x.nome))); (REL_IGR || []).forEach(n => { if (!tem.has(norm(n))) registrarLoc(n); }); guardar(); desenharLocalidades(); UI.toast('Localidades do Relatório de Igrejas postas na lista.', 'ok'); }
 document.addEventListener('submit', e => {
   if (e.target.id !== 'lcNovaF') return; e.preventDefault();
   const i = document.getElementById('lcNova'), v = nomeBonito(String(i.value || '').replace(/\s+/g, ' ').trim()); if (!v) return;
@@ -1833,6 +1788,35 @@ function edMinHTML() {
       <button type="button" class="danger" data-edmx="${i.id}" title="Tirar do ministério">${ICO('trash')}<span>Tirar</span></button></div>`; }).join('')
     : '<p class="ui-modal__p">Ninguém encontrado.</p>';
 }
+/* ---------- aba Ministério: cadastro próprio, separado dos músicos ---------- */
+function desenharMinCad() {
+  const el = document.getElementById('minCad'); if (!el) return;
+  const n = DB.irmaos.filter(i => catDe(i) >= 0).length, c = CHAM();
+  el.innerHTML = `<section class="bloco"><h3><span class="bi">${ICO('users')}</span><span>Ministério<br><small>Cadastro próprio, separado dos músicos · é a lista usada no Ensaio Regional e no link</small></span><em>${n}</em></h3>
+    <form class="pm-rapido pm-mincad" onsubmit="event.preventDefault();addMinCad()" aria-label="Cadastrar no ministério">
+      <input id="mcNome" placeholder="Nome completo" autocomplete="off" aria-label="Nome">
+      <select id="mcCargo" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${cg === (window.__ultCargoCad || CATS_MIN[0][1]) ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
+      ${selLocMin('id="mcLoc" aria-label="Localidade"', '', c)}
+      <button type="submit" class="primary">${ICO('plus')}Cadastrar</button>
+    </form>
+    <div class="pm-busca" style="margin:12px 0 8px">${ICO('search')}<input id="edMinQ" type="search" placeholder="Procurar nome, cargo ou localidade…" aria-label="Procurar" value="${esc(ED_MIN.q || '')}"></div>
+    <div id="edMin" class="pm-edlocs pm-edmin">${n ? edMinHTML() : '<p class="ui-modal__p">Ninguém cadastrado ainda. Use o formulário acima: nome, cargo e localidade.</p>'}</div>
+    <p class="dica">As mudanças aqui valem para todos os ensaios. Quem sai do cadastro também sai das chamadas.</p></section>`;
+}
+async function addMinCad() {
+  const inp = document.getElementById('mcNome'), sel = document.getElementById('mcCargo'), rl = document.getElementById('mcLoc'); if (!inp) return;
+  const nome = nomeBonito(inp.value.replace(/\s+/g, ' ').trim()); if (!nome) { inp.focus(); return; }
+  const cargo = sel ? sel.value : CATS_MIN[0][1]; window.__ultCargoCad = cargo;
+  let lv = rl ? rl.value : ''; if (lv === '__outra') { lv = await pedirLocNova(); if (!lv) return; }
+  const { cidade, bairro } = lv ? dividirLoc(lv) : { cidade: '', bairro: '' };
+  let i = DB.irmaos.find(x => norm(x.nome) === norm(nome)), msg;
+  if (i) { i.cargo = cargo; i.grupo = grupoDoCargo(cargo); if (cidade) { i.cidade = cidade; i.bairro = bairro; } msg = `${i.nome} já estava cadastrado: cargo e localidade atualizados.`; }
+  else { i = { id: novoId(), nome, instrumento: '', cidade, bairro, cargo, grupo: grupoDoCargo(cargo) }; DB.irmaos.push(i); msg = `${i.nome} cadastrado como ${cargo}.`; }
+  guardar(); ED_MIN.q = ''; desenharMinCad(); atualizarDatalists();
+  const n = document.getElementById('mcNome'); if (n) n.focus();
+  const row = document.querySelector(`[data-edmrow="${i.id}"]`); if (row) { row.classList.add('remoto'); row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  UI.toast(msg, 'ok');
+}
 function edMinRedesenhar() { const el = document.getElementById('edMin'); if (el) el.innerHTML = edMinHTML(); }
 async function editarMinisterio() {
   ED_MIN.q = '';
@@ -1862,7 +1846,7 @@ document.addEventListener('click', e => {
   if (!x.classList.contains('conf')) { x.classList.add('conf'); x.querySelector('span').textContent = 'Confirmar'; setTimeout(() => { if (x.isConnected) { x.classList.remove('conf'); x.querySelector('span').textContent = 'Tirar'; } }, 3500); return; }
   const id = x.dataset.edmx, k = DB.irmaos.findIndex(y => y.id === id); if (k < 0) return;
   DB.irmaos.splice(k, 1); DB.chamadas.forEach(c => { if (c.marcas) delete c.marcas[id]; if (c.toca) delete c.toca[id]; });
-  guardar(); edMinRedesenhar(); UI.toast('Tirado do ministério.', 'ok');
+  guardar(); if (ABA === 'min') desenharMinCad(); else edMinRedesenhar(); UI.toast('Tirado do ministério.', 'ok');
 });
 function modoMus(m) { MUS_MODO = m; try { localStorage.setItem(KEY + '_musmodo', m); } catch (e) {} const c = CHAM(); if (c) { musBar(c); desenharMusicos(c, document.getElementById('locais'), true); } }
 function copiarLocais() {
@@ -2470,7 +2454,7 @@ window.__aoEntrar = function () {
   if (window.__pmIniciado) return; window.__pmIniciado = true;
   const est = document.getElementById('estado');
   if (est) { est.addEventListener('click', cliqueEstado); est.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cliqueEstado(); } }); }
-  let ab = null; try { const v = localStorage.getItem(KEY + '_aba'); if (['cham', 'reg', 'irm', 'res', 'loc'].includes(v)) ab = v; } catch (e) {}
+  let ab = null; try { const v = localStorage.getItem(KEY + '_aba'); if (['cham', 'reg', 'irm', 'res', 'loc', 'min'].includes(v)) ab = v; } catch (e) {}
   const s0 = DB.chamadas.find(c => c.id === SEL);
   if (!ab || (ab === 'cham' && s0 && s0.tipo === 'regional')) ab = s0 && s0.tipo === 'nomes' ? 'cham' : 'reg';
   atualizarDatalists(); mudarAba(ab);

@@ -724,6 +724,10 @@ body.ao-vivo .so-manual,body.pausado .so-manual{display:none!important}
 @media (min-width:700px){.pm-folha{align-items:center}}
 body.pm-folha-on .pm-fab{visibility:hidden}
 @media screen and (max-width:700px){body.tem-appbar .pm-fab{bottom:calc(90px + env(safe-area-inset-bottom))}}
+
+/* aba Ministério: formulário de cadastro */
+.pm-mincad{display:grid;grid-template-columns:2fr 1.3fr 1.5fr auto;gap:8px;align-items:center}
+@media (max-width:760px){.pm-mincad{grid-template-columns:1fr 1fr}.pm-mincad #mcNome{grid-column:1/-1}.pm-mincad button{grid-column:1/-1}}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
@@ -739,6 +743,7 @@ body.pm-folha-on .pm-fab{visibility:hidden}
     <button type="button" data-aba="reg" class="on" onclick="mudarAba('reg')"><svg class="ic"><use href="/assets/icons.svg#i-music"></use></svg>Ensaios regionais</button>
     <button type="button" data-aba="cham" onclick="mudarAba('cham')"><svg class="ic"><use href="/assets/icons.svg#i-check-circle"></use></svg>Nome por nome</button>
     <button type="button" data-aba="irm" onclick="mudarAba('irm')"><svg class="ic"><use href="/assets/icons.svg#i-users"></use></svg>Irmãos</button>
+    <button type="button" data-aba="min" onclick="mudarAba('min')"><svg class="ic"><use href="/assets/icons.svg#i-users"></use></svg>Ministério</button>
     <button type="button" data-aba="loc" onclick="mudarAba('loc')"><svg class="ic"><use href="/assets/icons.svg#i-pin"></use></svg>Localidades</button>
     <button type="button" data-aba="res" onclick="mudarAba('res')"><svg class="ic"><use href="/assets/icons.svg#i-grid"></use></svg>Resumo</button>
   </div>
@@ -773,6 +778,7 @@ body.pm-folha-on .pm-fab{visibility:hidden}
   </section>
   <section class="aba" id="abaIrm" hidden><div class="cad" id="irm"></div></section>
   <section class="aba" id="abaLoc" hidden><div class="cad" id="locs"></div></section>
+  <section class="aba" id="abaMin" hidden><div class="cad" id="minCad"></div></section>
   <section class="aba" id="abaRes" hidden><div class="cad" id="res"></div></section>
 </div>
 
@@ -785,6 +791,7 @@ AppBar.montar([
   { ic:'music', rot:'Regionais', fn:()=>{ mudarAba('reg'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>ABA === 'reg' },
   { ic:'check-circle', rot:'Nome a nome', fn:()=>{ mudarAba('cham'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>ABA === 'cham' },
   { ic:'users', rot:'Irmãos', fn:()=>{ mudarAba('irm'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>ABA === 'irm' },
+  { ic:'users', rot:'Ministério', fn:()=>{ mudarAba('min'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>ABA === 'min' },
   { ic:'pin', rot:'Localidades', fn:()=>{ mudarAba('loc'); window.scrollTo({ top:0, behavior:'smooth' }); }, ativo:()=>ABA === 'loc' },
   { ic:'file', rot:'Arquivo', menu:'#menuArq .menu-box' },
   { ic:'print', rot:'Gerar PDF', fn:()=>gerarPDF(), destaque:true }
