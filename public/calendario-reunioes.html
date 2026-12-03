@@ -346,6 +346,13 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 .mm .g span.m{color:#fff;font-weight:700;text-shadow:0 0 2px rgba(0,0,0,.65)}
 @media (max-width:980px){.wrap{flex-direction:column}#prevHost{position:static;height:70vh;min-width:100%}#form{min-width:100%}.ent{grid-template-columns:auto auto 1fr 70px}.ent input.tx{grid-column:1/-1}}
 @page{size:A4 portrait;margin:0}
+/* impressão 2 por folha (livreto / cortar): A4 deitada com duas páginas reduzidas lado a lado */
+.folha{width:297mm;height:210mm;display:flex;background:#fff;overflow:hidden;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.folha>.slot{width:148.5mm;height:210mm;overflow:hidden;position:relative}
+.folha>.slot+.slot{box-shadow:inset .3pt 0 0 #ddd}
+.folha>.slot>.pg{zoom:.70711;box-shadow:none;margin:0}
+.pg.branca{background:#fff}
+@media print{#print .folha{box-shadow:none;break-after:page;break-inside:avoid;width:297mm;height:209.6mm;zoom:1}#print .folha:last-child{break-after:auto}#print .folha>.slot>.pg{break-after:auto;zoom:.70711}.folha>.slot+.slot{box-shadow:none}}
 @media print{html,body{margin:0!important;padding:0!important;background:#fff;height:auto}:root{padding:0!important}body>*:not(#print){display:none!important}#print{display:block}#print .pg{box-shadow:none;break-after:page;break-inside:avoid;zoom:1;width:210mm;height:296.4mm;max-height:296.4mm;overflow:hidden}#print .pg:last-child{break-after:auto}}
 #print.medindo{display:block;position:absolute;left:-99999px;top:0}
 /* ===== Meses com letra grande (para imprimir 2 páginas por folha) =====
@@ -420,6 +427,38 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 .capa .orn::before,.capa .orn::after{content:"";flex:1;height:0;border-top:.8pt solid var(--brass)}
 .capa .orn i{width:3mm;height:3mm;background:var(--brass);transform:rotate(45deg)}
 .capa .ano{margin-top:34mm;font-size:48pt;font-style:normal!important;letter-spacing:.08em}
+
+/* dias de cultos da região */
+.pg.cultos .top h2{font-size:21pt;white-space:nowrap}
+.pg.cultos .tcult{width:100%;border-collapse:collapse;margin-top:3mm;font-size:10.5pt;color:#1c2b45;table-layout:fixed}
+.pg.cultos .tcult,.pg.cultos .tcult th,.pg.cultos .tcult td:not(.cidn){font-family:'Roboto Condensed','Roboto',Arial,sans-serif}
+.tcult th{background:#1c2b45;color:#fff;font-weight:700;font-size:8.6pt;letter-spacing:.1em;padding:1.6mm 1mm;text-align:center}
+.tcult th.ig{text-align:left;padding-left:2.5mm;width:30%}
+.tcult td{padding:.9mm 1mm;text-align:center;border-bottom:.45pt solid #dde3ec;vertical-align:middle}
+.tcult td.ig{text-align:left;padding-left:2.5mm;font-weight:600;font-size:1.02em}
+.tcult tbody tr:not(.cid):nth-child(even) td{background:#eef1f6}
+.tcult td span{display:block;font-weight:700;line-height:1.25}
+.tcult td em{display:block;font-style:normal;font-weight:500;font-size:.78em;color:#5d6d87;line-height:1.1}
+.tcult tr.cid td{text-align:left;font:700 11.5pt 'Tinos','Times New Roman',serif;letter-spacing:.04em;color:#1c2b45;padding:2.4mm 2.5mm .8mm;border-bottom:1pt solid #1c2b45;background:#fff}
+.pg.cultos .rod{margin-top:auto}
+/* contatos */
+.pg.contatos{position:relative;align-items:center;justify-content:center;text-align:center}
+.pg.contatos::before{content:"";position:absolute;inset:8mm;border:3pt double var(--primary);pointer-events:none}
+.contatos .ct-meio{display:flex;flex-direction:column;align-items:center;max-width:150mm}
+.contatos h2{font:700 30pt 'Tinos','Times New Roman',serif;letter-spacing:.08em;color:var(--primary);margin:0}
+.contatos h3{font:700 14pt 'Inter',Arial,sans-serif;letter-spacing:.16em;color:var(--brass);margin:3mm 0 0}
+.contatos .ct-lista{margin-top:16mm;display:flex;flex-direction:column;align-items:center;gap:6mm}
+.contatos .orn{width:40mm;margin:0 auto}
+.contatos .ct-c{font:600 10pt 'Inter',Arial,sans-serif;letter-spacing:.14em;color:#5d6d87}
+.contatos .ct-n{font:700 15pt 'Roboto Condensed','Roboto',Arial,sans-serif;color:var(--primary);margin-top:1.5mm;letter-spacing:.02em}
+.contatos .ct-t{font:700 17pt 'Tinos','Times New Roman',serif;color:var(--brass);margin-top:1mm;letter-spacing:.04em}
+.cult-acoes{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.capa.contra .cc-meio{display:flex;flex-direction:column;align-items:center;gap:7mm;margin-top:auto}
+.capa.contra .orn{margin:0 auto;width:70mm}
+.capa.contra .cc-org{font:700 15pt 'Inter',Arial,sans-serif;letter-spacing:.06em;color:var(--primary);line-height:1.3;max-width:150mm}
+.capa.contra .cc-sub{font-size:13pt;margin:0;max-width:140mm}
+.capa.contra .cc-pe{margin-top:auto;margin-bottom:22mm;font:600 9.5pt 'Inter',Arial,sans-serif;letter-spacing:.14em;color:var(--primary-2);text-transform:uppercase;display:flex;flex-direction:column;gap:3mm;align-items:center}
+.capa.contra .cc-pe small{font:italic 400 8.5pt 'Fraunces',Georgia,serif;letter-spacing:0;text-transform:none;color:#8a8371}
 /* legenda */
 .legp{grid-template-columns:1fr 1fr;gap:3mm 8mm}
 .li{background:#fbf8f1;border:.6pt solid #e7dfcc;border-radius:2.5mm;padding:2mm 3mm}
@@ -670,6 +709,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
 <script src="/assets/ui.js"></script>
+<style id="pgImp"></style>
 </head>
 <body>
 <header>
@@ -719,12 +759,29 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
           <div><label>Nome da igreja na capa</label><input id="m_capaOrg" oninput="meta('capaOrg',this.value)"></div>
           <div><label>Título da capa</label><input id="m_capaTitulo" oninput="meta('capaTitulo',this.value)"></div>
           <div><label>Localidade na capa</label><input id="m_capaSub" oninput="meta('capaSub',this.value)"></div>
+          <div><label>Contracapa (última página)</label><select id="m_contracapa" onchange="meta('contracapa',this.value==='1')"><option value="1">Com contracapa</option><option value="0">Sem contracapa</option></select></div>
         </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-clock"></use></svg>Dias de cultos da região <small>página antes dos contatos</small></h4>
+        <div class="meta">
+          <div><label>Região do Relatório de Igrejas</label><select id="m_cultosReg" onchange="meta('cultosReg',this.value)"><option value="campomourao">Campo Mourão</option><option value="cianorte">Cianorte</option><option value="ubirata">Ubiratã</option><option value="pitanga">Pitanga</option><option value="goioere">Goioerê</option><option value="ivaipora">Ivaiporã</option></select></div>
+          <div><label>Página no calendário</label><select id="m_cultosPg" onchange="meta('cultosPg',this.value==='1')"><option value="1">Mostrar</option><option value="0">Não mostrar</option></select></div>
+        </div>
+        <div class="cult-acoes"><button type="button" class="btn" onclick="puxarCultos()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"></use></svg>Puxar do Relatório de Igrejas</button><span class="dica" id="cultosInfo"></span></div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg>Contatos <small>página antes da contracapa; tudo centralizado</small></h4>
+        <div><label>Título (uma linha por linha do título)</label><textarea id="m_contTit" rows="2" oninput="meta('contTit',this.value)" placeholder="CONTATOS&#10;SECRETARIA ADMINISTRATIVA"></textarea></div>
+        <div><label>Pessoas (uma por linha: cargo: nome telefone)</label><textarea id="m_contatos" rows="4" oninput="meta('contatos',this.value)" placeholder="SECRETÁRIO: NOME COMPLETO (44) 99999-9999"></textarea></div>
+        <p class="dica">Fica salvo junto com este calendário (neste aparelho e na nuvem). Deixe "Pessoas" vazio para não imprimir a página.</p>
       </div>
       <div class="cfg">
         <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"></use></svg>Rodapé</h4>
         <div><label>Observação no rodapé de cada página</label><input id="m_rod" oninput="meta('rod',this.value)"></div>
         <div><label>Páginas dos meses</label><select id="m_estiloMes" onchange="meta('estiloMes',this.value)"><option value="azul">Marinho e cinza – todos os dias do mês</option><option value="cor">Colorido – só os dias com reunião</option></select></div>
+        <div><label>Como imprimir</label><select id="m_impressao" onchange="meta('impressao',this.value)"><option value="">Uma página por folha</option><option value="livreto">Livreto – 2 por folha, frente e verso, dobrar ao meio</option><option value="cortar">2 por folha, frente e verso, cortar ao meio</option></select></div>
+        <p class="dica" id="dicaImp" hidden>No diálogo de impressão escolha <b>folha A4 deitada</b>, <b>frente e verso</b> e <b>virar na borda curta</b>. Deixe a escala em 100% (ou "tamanho real").</p>
       </div>
       <p class="dica">Os cargos e as informações da legenda ficam na página <b>Legenda</b> (aba Serviços).</p>
     </section>
@@ -795,7 +852,7 @@ function abrirPrevia(){
     '<title>Pré-visualização – Calendário '+esc(S.meta.ano)+'</title>'+
     '<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@400;500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">'+
     '<style>'+css+'\n'+
-    '@media screen{body{background:#525659;margin:0}#print{display:block!important}#print .pg{margin:0 auto 18px;zoom:var(--z,1)}'+
+    '@media screen{body{background:#525659;margin:0}#print{display:block!important}#print .pg,#print .folha{margin:0 auto 18px;zoom:var(--z,1)}#print .folha .pg{margin:0;zoom:.70711}'+
     '.pv-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;margin-bottom:18px;background:linear-gradient(180deg,#2c3f5c,#1b2a41);color:#fdfbf6;font:600 14px Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}'+
     '.pv-bar b{flex:1;font-family:Fraunces,Georgia,serif;font-size:17px}.pv-bar button{cursor:pointer;font:600 14px Inter,Arial,sans-serif;padding:8px 14px;border-radius:9px;border:1.5px solid rgba(255,255,255,.35);background:transparent;color:#fdfbf6}'+
     '.pv-bar button.pri{background:#fdfbf6;color:#1b2a41;border-color:#fdfbf6}.pv-bar small{opacity:.75;font-weight:500}}'+
@@ -804,7 +861,7 @@ function abrirPrevia(){
     '<button onclick="if(window.opener&&!window.opener.closed){window.opener.abrirPrevia()}else{alert(\'Abra o editor do calendário para atualizar.\')}">Atualizar</button>'+
     '<button class="pri" onclick="window.print()">Imprimir / PDF</button></div>'+
     '<div id="print">'+document.getElementById('print').innerHTML+'</div>'+
-    '<script>function z(){document.documentElement.style.setProperty("--z",Math.min(1,(innerWidth-24)/794))}z();addEventListener("resize",z)<\/script></body></html>';
+    '<script>function z(){document.documentElement.style.setProperty("--z",Math.min(1,(innerWidth-24)/(document.querySelector(".folha")?1123:794)))}z();addEventListener("resize",z)<\/script></body></html>';
   w.document.open();w.document.write(html);w.document.close();w.focus();
 }
 /* ---------- Calendário de parede (alternativo) ----------
@@ -1049,6 +1106,57 @@ function paginaCapa(){
   return `<div class="pg capa">${MOLDURA_CAPA}<div class="capa-org">${orgCapa(S.meta.capaOrg)}</div><h2>${esc(S.meta.capaTitulo)}</h2><p>${esc(S.meta.capaSub)}</p><div class="orn"><i></i></div><div class="ano" style="font-family:Fraunces,serif;font-style:italic">${esc(S.meta.ano)}</div></div>`;
 }
 
+/* ---------- dias de cultos da região (puxados do Relatório de Igrejas) ---------- */
+const DIAS_SEM=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+const hBR=h=>{if(!h)return'';const[H,M]=String(h).split(':');return M&&M!=='00'?`${+H}h${M}`:`${+H}h`};
+function cultosDeRelatorio(d){
+  const igs=(d&&Array.isArray(d.igrejas)?d.igrejas:[]).map(i=>({cidade:String(i.cidade||'').trim(),nome:String(i.nome||'').trim(),
+    cultos:(i.cultos||[]).filter(c=>c&&c.dia&&c.hora&&DIAS_SEM.includes(c.dia)).map(c=>({dia:c.dia,hora:c.hora,tipo:c.tipo&&c.tipo!=='Culto'?(c.tipo==='Outro'?String(c.obs||'').trim():c.tipo):''}))}))
+    .filter(i=>(i.nome||i.cidade)&&i.cultos.length);
+  igs.sort((a,b)=>a.cidade.localeCompare(b.cidade,'pt-BR')||a.nome.localeCompare(b.nome,'pt-BR'));
+  return igs;
+}
+function infoCultos(){const el=document.getElementById('cultosInfo');if(!el)return;const c=S.meta.cultos;
+  el.textContent=c&&c.igrejas&&c.igrejas.length?`${c.igrejas.length} casa${c.igrejas.length>1?'s':''} de oração com culto · puxado ${new Date(c.em).toLocaleDateString('pt-BR')}`:'Ainda não puxado.'}
+// lê primeiro o que está salvo neste aparelho (sem gastar nada); se não tiver, busca a versão da nuvem (1 pedido)
+async function puxarCultos(){
+  const reg=S.meta.cultosReg||'campomourao';let d=null,de='este aparelho';
+  try{const t=localStorage.getItem('ccb_igrejas_'+reg);if(t)d=JSON.parse(t)}catch(e){}
+  if(!d||!(d.igrejas||[]).length){
+    try{const res=await fetch('/api/lista-load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:localStorage.getItem('session_token'),regiao:reg,nome:'_igrejas.json'})});
+      const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.error||('erro '+res.status));d=typeof j.conteudo==='string'?JSON.parse(j.conteudo):j.conteudo;de='a nuvem'}
+    catch(e){UI.toast('Não achei o Relatório de Igrejas desta região: '+e.message,'error');return}
+  }
+  const igs=cultosDeRelatorio(d);
+  if(!igs.length){UI.toast('O Relatório de Igrejas desta região não tem horários de culto preenchidos.','error');return}
+  S.meta.cultos={regiao:reg,em:Date.now(),igrejas:igs};salvar();infoCultos();try{preview()}catch(e){}
+  UI.toast(`Dias de culto puxados de ${de}: ${igs.length} casas de oração.`,'ok');
+}
+function paginaCultos(){
+  const c=S.meta.cultos;if(S.meta.cultosPg===false||!c||!(c.igrejas||[]).length)return'';
+  const cab3=`<tr><th class="ig">Casa de oração</th>${DIAS_SEM.map(d=>`<th>${d.slice(0,3).toUpperCase()}</th>`).join('')}</tr>`;
+  let cid=null;const rows=c.igrejas.map(i=>{
+    const city=i.cidade&&i.cidade!==cid?`<tr class="cid"><td class="cidn" colspan="8">${esc(i.cidade)}</td></tr>`:'';cid=i.cidade||cid;
+    const cel=DIAS_SEM.map(d=>{const hs=i.cultos.filter(x=>x.dia===d).sort((a,b)=>String(a.hora).localeCompare(String(b.hora)));
+      return `<td>${hs.map(x=>`<span>${esc(hBR(x.hora))}${x.tipo?`<em>${esc(x.tipo)}</em>`:''}</span>`).join('')}</td>`}).join('');
+    return city+`<tr><td class="ig">${esc(i.nome||i.cidade)}</td>${cel}</tr>`}).join('');
+  return `<div class="pg cultos">${cab('DIAS DE CULTOS DA REGIÃO')}<table class="tcult"><thead>${cab3}</thead><tbody>${rows}</tbody></table><div class="rod">${esc(S.meta.rod)}</div></div>`;
+}
+/* ---------- contatos (secretaria) ---------- */
+function paginaContatos(){
+  const ls=String(S.meta.contatos||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!ls.length)return'';
+  const tit=String(S.meta.contTit==null?'CONTATOS\nSECRETARIA ADMINISTRATIVA':S.meta.contTit).split('\n').map(x=>x.trim()).filter(Boolean);
+  const it=ls.map(l=>{const m=l.match(/^([^:]{1,60}):\s*(.*)$/),cargo=m?m[1].trim():'',resto=m?m[2]:l;
+    const t=resto.match(/(\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4})\s*$/),tel=t?t[1].trim():'',nome=(t?resto.slice(0,t.index):resto).trim();
+    return `<div class="ct-p">${cargo?`<div class="ct-c">${esc(cargo)}</div>`:''}<div class="ct-n">${esc(nome)}</div>${tel?`<div class="ct-t">${esc(tel)}</div>`:''}</div>`}).join('<div class="orn"><i></i></div>');
+  return `<div class="pg contatos">${MOLDURA_CAPA}<div class="ct-meio">${tit.map((x,k)=>k?`<h3>${esc(x)}</h3>`:`<h2>${esc(x)}</h2>`).join('')}<div class="ct-lista">${it}</div></div></div>`;
+}
+/* contracapa: mesma moldura da capa, discreta (fica no verso do livreto) */
+function paginaContracapa(){
+  garantirCapa();
+  const sub=(S.meta.sub||S.meta.capaSub||'').trim();
+  return `<div class="pg capa contra">${MOLDURA_CAPA}<div class="cc-meio"><div class="orn"><i></i></div><div class="cc-org">${esc(String(S.meta.capaOrg||S.meta.org||'').toUpperCase())}</div>${sub?`<p class="cc-sub">${esc(sub)}</p>`:''}<div class="orn"><i></i></div></div><div class="cc-pe">${esc(S.meta.capaTitulo)} · ${esc(S.meta.ano)}${(S.meta.rod||'').trim()?`<small>${esc(S.meta.rod)}</small>`:''}</div></div>`;
+}
 function cvHTML(e){const a=(e.c||[]).map(code=>{const g=S.cargos.find(x=>x.code==code);return `<span class="cc">${g&&g.useAsterisk===false?'':'*'}${esc(code)}</span>`}).join('')+(e.o?`<span class="cv">${esc(e.o)}</span>`:'');return a?`<div class="cvb">${a}</div>`:''}
 function grad(c){if(c.length==1)return c[0];const s=100/c.length;return 'linear-gradient(135deg,'+c.map((x,i)=>`${x} ${(i*s).toFixed(1)}% ${((i+1)*s).toFixed(1)}%`).join(',')+')'}
 function cab(t){return `<div class="top"><h2>${t}</h2><span>${esc(S.meta.org)}<br>${esc(S.meta.sub)} · ${esc(S.meta.ano)}</span></div>`}
@@ -1088,7 +1196,7 @@ function pagina(c){return c==-4?paginaFeriados():c==-1?paginaCapa():c==-2?pagina
 /* ---------- Painel de edição ---------- */
 function montar(){
   garantirCapa();
-  ['org','sub','ano','rod','capaOrg','capaTitulo','capaSub'].forEach(k=>document.getElementById('m_'+k).value=S.meta[k]||'');document.getElementById('m_estiloMes').value=S.meta.estiloMes==='cor'?'cor':'azul';
+  ['org','sub','ano','rod','capaOrg','capaTitulo','capaSub'].forEach(k=>document.getElementById('m_'+k).value=S.meta[k]||'');document.getElementById('m_estiloMes').value=S.meta.estiloMes==='cor'?'cor':'azul';document.getElementById('m_impressao').value=S.meta.impressao||'';document.getElementById('m_contracapa').value=S.meta.contracapa===false?'0':'1';document.getElementById('m_cultosReg').value=S.meta.cultosReg||'campomourao';document.getElementById('m_cultosPg').value=S.meta.cultosPg===false?'0':'1';document.getElementById('m_contTit').value=S.meta.contTit==null?'CONTATOS\nSECRETARIA ADMINISTRATIVA':S.meta.contTit;document.getElementById('m_contatos').value=S.meta.contatos||'';infoCultos();document.getElementById('dicaImp').hidden=!S.meta.impressao;
   patch(document.getElementById('meses'),'<div class="pg-ext">'+[['Ano inteiro',-5],['Capa',-1],['Legenda',-2],['Calendário',-4]].map(a=>`<button class="${cur==a[1]?'on':''}" onclick="ir(${a[1]})">${a[0]}</button>`).join('')+'</div><div class="pg-mes">'+MESES.map((n,i)=>{const q=qtdMes(i);return `<button class="${cur==i?'on':''}${q?'':' vazio'}" onclick="ir(${i})" title="${n}${q?' · '+q+' serviço'+(q==1?'':'s'):''}"><span>${n.slice(0,3)}</span><em>${q||'–'}</em></button>`}).join('')+'</div>');
   miniCal();
   const nt=document.getElementById('nmTit');if(nt)nt.innerHTML=cur>=0?`<b>${MESES[cur]}</b><span>${S.meta.ano} · ${qtdMes(cur)} serviço${qtdMes(cur)==1?'':'s'}</span>`:`<b>${cur==-5?'Ano inteiro':cur==-1?'Capa':cur==-2?'Legenda':'Calendário do ano'}</b><span>${S.meta.ano}${cur==-5?' · '+MESES.reduce((a,_,i)=>a+qtdMes(i),0)+' serviços':''}</span>`;
@@ -1249,7 +1357,7 @@ function cg(i,f,v){S.cargos[i][f]=v;salvarDepois();previewDepois()}
 function cgDel(i){S.cargos.splice(i,1);salvar();montar()}
 function cgAdd(){S.cargos.push({code:'Nova',label:'NOVO CARGO',showInLegend:true,useAsterisk:true});salvar();montar()}
 function ir(i){cur=i;montar()}
-function meta(k,v){S.meta[k]=k=='ano'?(+v||2026):v;if(k=='ano'){salvar();montar()}else{salvarDepois();previewDepois()}}
+function meta(k,v){S.meta[k]=k=='ano'?(+v||2026):v;if(k=='impressao'){const d=document.getElementById('dicaImp');if(d)d.hidden=!v}if(k=='ano'){salvar();montar()}else{salvarDepois();previewDepois()}}
 function novo(k){aDia[k]=true;(S.dias[k]=S.dias[k]||[]).push({t:'local',h:'19h30min',x:'',c:[],o:''});salvar();montar()}
 function remover(k,i){const sn=guardar();setTimeout(()=>desfazerCom(sn,'Serviço removido.'),0);Object.keys(fEnt).forEach(x=>{if(x.startsWith(k+'#'))delete fEnt[x]});S.dias[k].splice(i,1);if(!S.dias[k].length)delete S.dias[k];salvar();montar()}
 function edit(k,i,f,v,live){S.dias[k][i][f]=v;salvarDepois();previewDepois()}
@@ -1321,8 +1429,34 @@ function ajustar(root){root.querySelectorAll('.dias').forEach(d=>{
 function prepararImpressao(){
   calcularFonteMes(true);
   const el=document.getElementById('print');
-  el.innerHTML=paginaCapa()+paginaLegenda()+paginaFeriados()+MESES.map((_,m)=>paginaMes(m)).join('');
+  el.innerHTML=paginaCapa()+paginaLegenda()+paginaFeriados()+MESES.map((_,m)=>paginaMes(m)).join('')+paginaCultos()+paginaContatos()+(S.meta.contracapa===false?'':paginaContracapa());
+  impor(el,S.meta.impressao||''); // 2 por folha: monta antes de medir, para o ajuste já valer na página reduzida
   el.classList.add('medindo');ajustar(el);const f=caber(el);el.classList.remove('medindo');if(f)console.warn(f+' página(s) não coube(ram) totalmente.');
+}
+/* Duas páginas por folha deitada, frente e verso (virar na borda curta).
+   livreto: dobrando as folhas ao meio, as páginas ficam na ordem (1ª folha por fora).
+   cortar:  cortando ao meio, a pilha da esquerda vem antes da pilha da direita. */
+function ordemImposicao(n,modo){
+  const N=Math.ceil(n/4)*4,fl=[];
+  for(let i=0;i<N/4;i++){
+    if(modo==='livreto')fl.push([N-1-2*i,2*i],[2*i+1,N-2-2*i]);
+    else fl.push([2*i,N/2+2*i],[N/2+2*i+1,2*i+1]);
+  }
+  return {N,fl};
+}
+function impor(el,modo){
+  const st=document.getElementById('pgImp');if(st)st.textContent=modo?'@page{size:A4 landscape;margin:0}':'';
+  if(!modo)return;
+  const pgs=[...el.children].filter(x=>x.classList.contains('pg'));if(!pgs.length)return;
+  const branca=()=>{const b=document.createElement('div');b.className='pg branca';return b};
+  const cc=pgs[pgs.length-1].classList.contains('contra')?pgs.pop():null;
+  while((pgs.length+(cc?1:0))%4)pgs.push(branca());
+  if(cc)pgs.push(cc);
+  const {fl}=ordemImposicao(pgs.length,modo);
+  const out=document.createDocumentFragment();
+  fl.forEach(([a,b],k)=>{const f=document.createElement('div');f.className='folha '+(k%2?'verso':'frente');
+    [a,b].forEach(i=>{const s=document.createElement('div');s.className='slot';s.appendChild(pgs[i]||branca());f.appendChild(s)});out.appendChild(f)});
+  el.innerHTML='';el.appendChild(out);
 }
 window.addEventListener('beforeprint',prepararImpressao);
 if(document.fonts&&document.fonts.ready){
