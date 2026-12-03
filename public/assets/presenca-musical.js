@@ -440,7 +440,7 @@ function filtrar(lst, c) {
     && (!ps.length || casaBusca([i.nome, i.cargo, i.instrumento, i.cidade, i.bairro, locDoIrmao(c, i)].join(' '), ps))
     && (!FILTRO.so || (FILTRO.so === 'v' ? c.marcas[i.id] === 'v' : c.marcas[i.id] !== 'v')));
 }
-const instrumentosUsados = () => [...new Set(DB.irmaos.map(i => i.instrumento).filter(Boolean))].sort((a, b) => { const ia = INSTRUMENTOS.indexOf(a), ib = INSTRUMENTOS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'pt-BR'); });
+const instrumentosUsados = () => [...new Set(DB.irmaos.flatMap(i => instsDe(i)))].sort((a, b) => { const ia = INSTRUMENTOS.indexOf(a), ib = INSTRUMENTOS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'pt-BR'); });
 // localidades de quem está na chamada (para filtrar e marcar por localidade)
 function opcoesLoc(c) {
   const base = c.tipo === 'regional' ? DB.irmaos.filter(i => catDe(i) >= 0) : irmaosDa(c);
@@ -448,6 +448,14 @@ function opcoesLoc(c) {
   const l = [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (FILTRO.loc && !m.has(norm(FILTRO.loc))) FILTRO.loc = '';
   return `<option value="">Todas as localidades</option>${l.map(x => `<option value="${esc(x.nome)}"${norm(x.nome) === norm(FILTRO.loc) ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
+}
+// instrumentos cadastrados de cada irmão (vários separados por " / ")
+const instsDe = i => String((i && i.instrumento) || '').split('/').map(x => x.trim()).filter(Boolean);
+// ministério: no "tocou" aparecem primeiro os instrumentos cadastrados dele; "Outro instrumento…" abre a lista inteira
+function opcoesInstMin(i, sel) {
+  const cad = instsDe(i); if (!cad.length) return opcoesInst(sel);
+  const l = cad.concat(sel && !cad.includes(sel) ? [sel] : []);
+  return `<option value="">Não tocou</option>${l.map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}<option value="__outro">Outro instrumento…</option>`;
 }
 const opcoesInst = sel => `<option value="">Não tocou</option>${[...new Set(INSTRUMENTOS.concat(instrumentosUsados(), sel ? [sel] : []))].map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
 function linhaHTML(i, n, c) {
@@ -459,7 +467,7 @@ function linhaHTML(i, n, c) {
     <span class="pm-n">${n}</span>
     <div class="pm-nm"><b>${esc(i.nome)}</b><small>${esc(locPadrao(i) || i.cargo) || '&nbsp;'}</small></div>
     <div class="pm-bt">${p ? '' : '<em class="pm-aus">Ausente</em>'}${btP}</div>
-    ${p ? `<div class="pm-toca">${ehExam(i) ? '<span class="tag">conta como organista</span>' : `<select data-xi="${i.id}" aria-label="Instrumento de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${opcoesInst(t.inst || '')}</select>`}${selLocMin(`data-xl="${i.id}" aria-label="Localidade de ${esc(i.nome)}"${trav ? ' disabled' : ''}`, t.loc || locPadrao(i), c)}${trav ? `<span class="tag">${ICO('lock')}marcado por ${esc(quemMarcou(c, i.id))}</span>` : ''}</div>` : ''}
+    ${p ? `<div class="pm-toca">${ehExam(i) ? '<span class="tag">conta como organista</span>' : `<select data-xi="${i.id}" aria-label="Instrumento de ${esc(i.nome)}"${trav ? ' disabled' : ''}>${opcoesInstMin(i, t.inst || '')}</select>`}${selLocMin(`data-xl="${i.id}" aria-label="Localidade de ${esc(i.nome)}"${trav ? ' disabled' : ''}`, t.loc || locPadrao(i), c)}${trav ? `<span class="tag">${ICO('lock')}marcado por ${esc(quemMarcou(c, i.id))}</span>` : ''}</div>` : ''}
   </div>`;
   }
   return `<div class="pm-row${p ? ' v' : ''}" data-id="${i.id}">
@@ -628,7 +636,10 @@ function setToca(id, campo, val) {
   guardar(); atualizarTotais(); desenharLista();
   if (campo === 'loc') { const f = document.getElementById('fLoc'); if (f && f !== document.activeElement) f.innerHTML = opcoesLoc(c); }
 }
-document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.xi) { setToca(el.dataset.xi, 'inst', el.value); if (el.value) window.__ultInstMin = el.value; } });
+document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.xi) {
+  // "Outro instrumento…": troca para a lista inteira, sem gravar nada ainda
+  if (el.value === '__outro') { const c = CHAM(), t = (c && c.toca[el.dataset.xi]) || {}; el.innerHTML = opcoesInst(t.inst || ''); el.value = t.inst || ''; el.focus(); try { el.showPicker && el.showPicker(); } catch (x) {} return; }
+  setToca(el.dataset.xi, 'inst', el.value); if (el.value) window.__ultInstMin = el.value; } });
 document.addEventListener('input', async e => {
   const el = e.target; if (!el.dataset || !el.dataset.xl) return;
   if (el.value === '__outra') { const id = el.dataset.xl, n = await pedirLocNova(); if (n) setToca(id, 'loc', n); const c = CHAM(), i = DB.irmaos.find(x => x.id === id); const s2 = document.querySelector(`select[data-xl="${id}"]`); if (s2 && c && i) s2.outerHTML = selLocMin(`data-xl="${id}" aria-label="Localidade de ${esc(i.nome)}"`, ((c.toca || {})[id] || {}).loc || locPadrao(i), c); return; }
@@ -1785,7 +1796,8 @@ function edMinHTML() {
     return `${h}<div class="pm-edm" data-edmrow="${i.id}"><input data-edmn="${i.id}" value="${esc(i.nome)}" aria-label="Nome" autocomplete="off">
       <select data-edmc="${i.id}" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${norm(cg) === norm(i.cargo) ? ' selected' : ''}>${esc(cg)}</option>`).join('')}${CATS_MIN.some(([, cg]) => norm(cg) === norm(i.cargo)) ? '' : `<option selected>${esc(i.cargo)}</option>`}</select>
       ${selLocMin(`data-edml="${i.id}" aria-label="Localidade"`, locPadrao(i), c)}
-      <button type="button" class="danger" data-edmx="${i.id}" title="Tirar do ministério">${ICO('trash')}<span>Tirar</span></button></div>`; }).join('')
+      <button type="button" class="danger" data-edmx="${i.id}" title="Tirar do ministério">${ICO('trash')}<span>Tirar</span></button>
+      ${ehExam(i) ? '' : `<div class="pm-edm-ins">${ICO('music')}${instsDe(i).map(x => `<span class="pm-ich">${esc(x)}<button type="button" data-edmix="${i.id}" data-v="${esc(x)}" title="Tirar ${esc(x)}" aria-label="Tirar ${esc(x)}">${ICO('x')}</button></span>`).join('')}<select data-edmi="${i.id}" aria-label="Acrescentar instrumento de ${esc(i.nome)}"><option value="">${instsDe(i).length ? '+ Outro instrumento' : '+ Instrumento que ele toca'}</option>${INSTRUMENTOS.filter(x => !instsDe(i).includes(x)).map(x => `<option>${esc(x)}</option>`).join('')}</select></div>`}</div>`; }).join('')
     : '<p class="ui-modal__p">Ninguém encontrado.</p>';
 }
 /* ---------- aba Ministério: cadastro próprio, separado dos músicos ---------- */
@@ -1797,6 +1809,7 @@ function desenharMinCad() {
       <input id="mcNome" placeholder="Nome completo" autocomplete="off" aria-label="Nome">
       <select id="mcCargo" aria-label="Cargo">${CATS_MIN.map(([, cg]) => `<option${cg === (window.__ultCargoCad || CATS_MIN[0][1]) ? ' selected' : ''}>${esc(cg)}</option>`).join('')}</select>
       ${selLocMin('id="mcLoc" aria-label="Localidade"', '', c)}
+      <select id="mcInst" aria-label="Instrumento (opcional)"><option value="">Instrumento (opcional)</option>${INSTRUMENTOS.map(x => `<option>${esc(x)}</option>`).join('')}</select>
       <button type="submit" class="primary">${ICO('plus')}Cadastrar</button>
     </form>
     <div class="pm-busca" style="margin:12px 0 8px">${ICO('search')}<input id="edMinQ" type="search" placeholder="Procurar nome, cargo ou localidade…" aria-label="Procurar" value="${esc(ED_MIN.q || '')}"></div>
@@ -1809,9 +1822,10 @@ async function addMinCad() {
   const cargo = sel ? sel.value : CATS_MIN[0][1]; window.__ultCargoCad = cargo;
   let lv = rl ? rl.value : ''; if (lv === '__outra') { lv = await pedirLocNova(); if (!lv) return; }
   const { cidade, bairro } = lv ? dividirLoc(lv) : { cidade: '', bairro: '' };
+  const si = document.getElementById('mcInst'), ins = si && cargo !== 'Examinadora' ? si.value : '';
   let i = DB.irmaos.find(x => norm(x.nome) === norm(nome)), msg;
-  if (i) { i.cargo = cargo; i.grupo = grupoDoCargo(cargo); if (cidade) { i.cidade = cidade; i.bairro = bairro; } msg = `${i.nome} já estava cadastrado: cargo e localidade atualizados.`; }
-  else { i = { id: novoId(), nome, instrumento: '', cidade, bairro, cargo, grupo: grupoDoCargo(cargo) }; DB.irmaos.push(i); msg = `${i.nome} cadastrado como ${cargo}.`; }
+  if (i) { i.cargo = cargo; i.grupo = grupoDoCargo(cargo); if (cidade) { i.cidade = cidade; i.bairro = bairro; } if (ins) { const l = instsDe(i); if (!l.includes(ins)) l.push(ins); i.instrumento = l.join(' / '); } msg = `${i.nome} já estava cadastrado: dados atualizados.`; }
+  else { i = { id: novoId(), nome, instrumento: ins, cidade, bairro, cargo, grupo: grupoDoCargo(cargo) }; DB.irmaos.push(i); msg = `${i.nome} cadastrado como ${cargo}${ins ? ` (${ins})` : ''}.`; }
   guardar(); ED_MIN.q = ''; desenharMinCad(); atualizarDatalists();
   const n = document.getElementById('mcNome'); if (n) n.focus();
   const row = document.querySelector(`[data-edmrow="${i.id}"]`); if (row) { row.classList.add('remoto'); row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -1826,6 +1840,19 @@ async function editarMinisterio() {
   const c = CHAM(); if (c) { semPular(desenharLinhas); atualizarContagem(); atualizarTotais(); atualizarDatalists(); desenharCats && desenharCats(); }
 }
 function mudouIrmao(i) { guardar(); }
+// instrumentos do cadastro do ministério: acrescentar (select) e tirar (x na etiqueta)
+document.addEventListener('change', e => {
+  const s = e.target; if (!s || !s.dataset || !s.dataset.edmi || !s.value) return;
+  const i = DB.irmaos.find(x => x.id === s.dataset.edmi); if (!i) return;
+  const l = instsDe(i); if (!l.includes(s.value)) l.push(s.value); i.instrumento = l.join(' / ');
+  guardar(); UI.toast(`${s.value} cadastrado para ${i.nome}.`, 'ok'); edMinRedesenhar();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-edmix]'); if (!b) return;
+  const i = DB.irmaos.find(x => x.id === b.dataset.edmix); if (!i) return;
+  i.instrumento = instsDe(i).filter(x => x !== b.dataset.v).join(' / ');
+  guardar(); edMinRedesenhar();
+});
 document.addEventListener('input', e => { if (e.target && e.target.id === 'edMinQ') { ED_MIN.q = e.target.value; edMinRedesenhar(); } });
 document.addEventListener('change', async e => {
   const t = e.target; if (!t || !t.dataset) return;

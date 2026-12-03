@@ -250,6 +250,13 @@
       desenharLocais(); desenharTotais();
     }
   }
+  // instrumentos cadastrados do irmão (no sistema, aba Ministério): aparecem primeiro; "Outro instrumento…" abre a lista inteira
+  const instsDe = i => String((i && i.instrumento) || '').split('/').map(x => x.trim()).filter(Boolean);
+  const TODOS_INST = {};
+  function opcoesCad(i, ins) {
+    const l = instsDe(i).concat(ins && !instsDe(i).includes(ins) ? [ins] : []);
+    return `<option value="">Não tocou</option>${l.map(x => `<option${x === ins ? ' selected' : ''}>${esc(x)}</option>`).join('')}<option value="__outro">Outro instrumento…</option>`;
+  }
   function linha(i) {
     const m = S.marcas[i.id], loc = [i.cidade, i.bairro].filter(Boolean).join(' · ');
     const bt = m === 'meu' ? `<button type="button" class="bt on" data-m="${i.id}" aria-pressed="true">${ICO('check')}Presente</button>`
@@ -259,7 +266,7 @@
     // presente: escolhe o instrumento, se ele tocou (o que outra pessoa já escolheu só ela muda)
     const exam = /examinador/.test(norm(i.cargo || ''));
     const toca = !m ? '' : exam ? `<span class="toca trav">conta como organista</span>` : m === 'meu'
-      ? `<label class="toca">${ICO('music')}<select data-xi="${i.id}" data-f="xi:${i.id}" aria-label="Instrumento de ${esc(i.nome)}"><option value="">Não tocou</option>${INSTRUMENTOS.concat(ins && !INSTRUMENTOS.includes(ins) ? [ins] : []).map(x => `<option${x === ins ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`
+      ? `<label class="toca">${ICO('music')}<select data-xi="${i.id}" data-f="xi:${i.id}" aria-label="Instrumento de ${esc(i.nome)}">${instsDe(i).length && !TODOS_INST[i.id] ? opcoesCad(i, ins) : `<option value="">Não tocou</option>${INSTRUMENTOS.concat(ins && !INSTRUMENTOS.includes(ins) ? [ins] : []).map(x => `<option${x === ins ? ' selected' : ''}>${esc(x)}</option>`).join('')}`}</select></label>`
       : `<span class="toca trav">${ICO('music')}${esc(ins || 'Não tocou')}</span>`;
     return `<div class="row${m ? ' v' : ''}" data-id="${i.id}"><div><b>${esc(i.nome)}</b><small>${esc(loc || i.cargo || '')}</small></div>${bt}${toca}</div>`;
   }
@@ -700,6 +707,7 @@
   });
   document.addEventListener('change', e => {
     const x = e.target.closest && e.target.closest('[data-xi]');
+    if (x && S && x.value === '__outro') { const id = x.dataset.xi; TODOS_INST[id] = 1; const ins = (S.toca[id] || {}).inst || ''; x.innerHTML = `<option value="">Não tocou</option>${INSTRUMENTOS.concat(ins && !INSTRUMENTOS.includes(ins) ? [ins] : []).map(v => `<option${v === ins ? ' selected' : ''}>${esc(v)}</option>`).join('')}`; x.value = ins; x.focus(); try { x.showPicker && x.showPicker(); } catch (er) {} return; }
     if (x && S) { const id = x.dataset.xi; if (!S.marcas[id]) return; if (S.marcas[id] !== 'meu') return; if (x.value) S.toca[id] = Object.assign({ loc: '' }, S.toca[id] || {}, { inst: x.value }); else if (S.toca[id]) S.toca[id].inst = ''; enviar([{ t: 'x', c: S.chamada.id, i: id, inst: x.value }]); return; }
     const s = e.target.closest && e.target.closest('[data-add]'); if (!s || !s.value) return;
     const id = s.dataset.add, k = s.value; s.value = '';

@@ -144,7 +144,7 @@ export class SalaPresencaMusical extends DurableObject {
     const ch = JSON.parse(r[0].dados);
     const irmaos = [...this.sql.exec('SELECT id, dados FROM irmaos')].map(x => Object.assign({ id: x.id }, JSON.parse(x.dados)))
       .filter(i => GRUPOS_MIN.includes(grupoDe(i)))
-      .map(i => ({ id: i.id, nome: i.nome, cargo: i.cargo || '', cidade: i.cidade || '', bairro: i.bairro || '', grupo: grupoDe(i) }));
+      .map(i => ({ id: i.id, nome: i.nome, cargo: i.cargo || '', cidade: i.cidade || '', bairro: i.bairro || '', grupo: grupoDe(i), instrumento: i.instrumento || '' }));
     const marcas = {};
     for (const m of this.sql.exec('SELECT i, por FROM marcas WHERE c = ?', c)) marcas[m.i] = meuNoLink(m.por, eu) ? 'meu' : 'v';
     // link das organistas: só as examinadoras; link do ministério e músicos: sem elas
@@ -253,7 +253,7 @@ export class SalaPresencaMusical extends DurableObject {
       else if (op.t === 'c' && op.id === eu.c) out.push({ t: 'c', id: op.id, campos: so(op.campos, ['data', 'ocasiao', 'local', 'tipo']) });
       else if (op.t === 'i') {
         const r = this.sql.exec('SELECT dados FROM irmaos WHERE id = ?', op.id).toArray();
-        if (r.length) { const d = JSON.parse(r[0].dados); out.push(GRUPOS_MIN.includes(grupoDe(d)) && ehExam(d) === org ? { t: 'i', id: op.id, campos: { nome: d.nome || '', cargo: d.cargo || '', cidade: d.cidade || '', bairro: d.bairro || '', grupo: grupoDe(d) } } : { t: 'i-', id: op.id }); }
+        if (r.length) { const d = JSON.parse(r[0].dados); out.push(GRUPOS_MIN.includes(grupoDe(d)) && ehExam(d) === org ? { t: 'i', id: op.id, campos: { nome: d.nome || '', cargo: d.cargo || '', cidade: d.cidade || '', bairro: d.bairro || '', grupo: grupoDe(d), instrumento: d.instrumento || '' } } : { t: 'i-', id: op.id }); }
       } else if (op.t === 'i-') out.push(op);
       else if ((op.t === 'c-' && op.id === eu.c) || (op.t === 'link-' && op.c === eu.c && !this.sql.exec('SELECT 1 FROM links WHERE code = ?', eu.link).toArray().length)) fechar = true;
       else if (op.t === 'tudo') fechar = 'tudo';

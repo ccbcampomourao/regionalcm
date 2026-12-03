@@ -728,6 +728,15 @@ body.pm-folha-on .pm-fab{visibility:hidden}
 /* aba Ministério: formulário de cadastro */
 .pm-mincad{display:grid;grid-template-columns:2fr 1.3fr 1.5fr auto;gap:8px;align-items:center}
 @media (max-width:760px){.pm-mincad{grid-template-columns:1fr 1fr}.pm-mincad #mcNome{grid-column:1/-1}.pm-mincad button{grid-column:1/-1}}
+
+/* cadastro do ministério: instrumentos que o irmão toca */
+.pm-edm-ins{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 2px 0;color:#a97d3d}
+.pm-edm-ins>.ic{width:16px;height:16px;flex:none}
+.pm-ich{display:inline-flex;align-items:center;gap:4px;background:#eef1f6;color:#1c2b45;border:1px solid #d5ddea;border-radius:99px;padding:3px 4px 3px 10px;font-size:13px;font-weight:600}
+.pm-edm .pm-ich button{padding:2px;border:0;background:none;border-radius:50%;color:#5d6d87;min-height:0}
+.pm-edm .pm-ich button .ic{width:14px;height:14px}
+.pm-edm .pm-edm-ins select{width:auto;max-width:240px;font-size:13px;padding:5px 8px}
+@media (min-width:761px){.pm-mincad{grid-template-columns:2fr 1.3fr 1.5fr 1.3fr auto}}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
