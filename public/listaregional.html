@@ -305,6 +305,9 @@
   @media (min-width:981px){
     .mobile-preview-fab{ display:none !important; }
   }
+
+  .chk-riscar{display:flex!important;align-items:center;gap:8px;font-size:14px!important;text-transform:none!important;letter-spacing:0!important;font-weight:600;cursor:pointer;margin:4px 0 6px;color:inherit}
+  .chk-riscar input{width:18px;height:18px;margin:0;flex:none;accent-color:#1b2a41}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
@@ -643,6 +646,11 @@
             <button type="button" data-modelo="cor" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Colorido (PDF)</button>
           </div>
         </div>
+      </div>
+      <div class="cfg">
+        <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-check"></use></svg>O que já passou</h4>
+        <label class="chk-riscar"><input type="checkbox" id="meta_riscar" onchange="STATE.meta=STATE.meta||{};STATE.meta.riscar=this.checked;saveState();renderPreview()"> Riscar as reuniões e eventos que já passaram</label>
+        <div class="muted">Marcado: as linhas com data antes de hoje saem riscadas, e ficam normais só as que ainda vão acontecer. Desmarcado: nada é riscado.</div>
       </div>
       <div class="cfg">
         <h4><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"></use></svg>Rodapé <small>texto pequeno no pé de cada folha</small></h4>
@@ -1956,12 +1964,37 @@ function fmtTime(t){ return t || ''; }
 /* Escolhe o modelo da folha: "Atual" sai exatamente como sempre;
    "Novo" aplica o visual preto e branco por cima (assets/lista-modelo-novo.js). */
 function buildDocumentHTML(){
-  const html = buildDocumentHTMLClassico();
+  const cbR = document.getElementById('meta_riscar'); if (cbR) cbR.checked = !!(STATE.meta && STATE.meta.riscar);
+  let html = buildDocumentHTMLClassico();
   if (window.ModeloLista) {
-    try { ModeloLista.sincronizar(); if (ModeloLista.ativo() !== 'atual') return ModeloLista.aplicar(html); }
+    try { ModeloLista.sincronizar(); if (ModeloLista.ativo() !== 'atual') html = ModeloLista.aplicar(html); }
     catch (e) { console.error('Modelo novo da folha falhou; usando o modelo atual.', e); }
   }
-  return html;
+  return (STATE.meta && STATE.meta.riscar) ? riscarPassados(html) : html;
+}
+// Opção "Riscar o que já passou": risca as linhas com data anterior a hoje (o dia de hoje não é riscado).
+// Quando a data ocupa várias linhas (rowspan), todas elas são riscadas.
+function riscarPassados(html){
+  try {
+    const d = new Date(), hoje = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    let n = 0;
+    doc.querySelectorAll('td[data-dt]').forEach(td => {
+      const dt = td.getAttribute('data-dt'); if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || dt >= hoje) return;
+      let tr = td.parentElement; const k = Math.max(1, td.rowSpan || 1);
+      for (let i = 0; i < k && tr; i++, tr = tr.nextElementSibling) { tr.classList.add('passou'); n++; }
+    });
+    if (!n) return html;
+    // estilo direto nas células (a pré-visualização copia só o corpo da folha)
+    doc.querySelectorAll('tr.passou>td').forEach(td => {
+      td.style.setProperty('text-decoration', 'line-through');
+      td.style.setProperty('text-decoration-thickness', '1.2px');
+      td.style.setProperty('text-decoration-color', 'rgba(0,0,0,.75)');
+      td.style.setProperty('color', '#8a8a8a', 'important');
+      td.querySelectorAll('*').forEach(x => { x.style.setProperty('color', 'inherit', 'important'); x.style.setProperty('text-decoration', 'inherit'); });
+    });
+    return '<!DOCTYPE html>' + doc.documentElement.outerHTML;
+  } catch (e) { console.error('riscarPassados', e); return html; }
 }
 
 function buildDocumentHTMLClassico(){
@@ -2134,7 +2167,7 @@ function buildDocumentHTMLClassico(){
                 });
               }
             } else if(f.type==='date'){
-              rowsHtml += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data[f.key])}</td>`;
+              rowsHtml += `<td style="width:10px; max-width:10px;" data-dt="${entry.data[f.key]||''}">${fmtDate(entry.data[f.key])}</td>`;
               rowsHtml += `<td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data[f.key])}</td>`;
             } else if(f.type==='time'){
               rowsHtml += `<td>${fmtTime(entry.data[f.key]) || '-'}</td>`;
@@ -2265,7 +2298,7 @@ function buildDocumentHTMLClassico(){
                 rowsHtml += celulasAtende(vals, n);
               }
             } else if(f.type==='date'){
-              rowsHtml += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data[f.key])}</td>`;
+              rowsHtml += `<td style="width:10px; max-width:10px;" data-dt="${entry.data[f.key]||''}">${fmtDate(entry.data[f.key])}</td>`;
               rowsHtml += `<td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data[f.key])}</td>`;
             } else if(f.type==='time'){
               rowsHtml += `<td>${fmtTime(entry.data[f.key]) || '-'}</td>`;
@@ -2304,7 +2337,7 @@ function buildDocumentHTMLClassico(){
       const cab = `<tr><th colspan="2" style="width:65px; max-width:65px;">DATA</th><th style="${narrowCols['HORA']}">HORA</th><th style="${narrowCols['LOCAL']}">LOCAL</th><th colspan="${nAt}">ATENDE</th></tr>`;
       const linha = (entry)=>{
         let r = '<tr>';
-        r += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data.data)}</td><td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data.data)}</td>`;
+        r += `<td style="width:10px; max-width:10px;" data-dt="${entry.data.data||''}">${fmtDate(entry.data.data)}</td><td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data.data)}</td>`;
         r += `<td>${fmtTime(entry.data.hora) || '-'}</td>`;
         r += `<td>${escapeHTML(entry.data.local||'') || '-'}</td>`;
         const anc = (entry.data.anciao||'').trim();
@@ -2429,7 +2462,7 @@ function buildDocumentHTMLClassico(){
         g.itens.forEach((it, i)=>{
           rowsHtmlCozinha += '<tr>';
           if(i === 0){
-            rowsHtmlCozinha += `<td rowspan="${n}" style="width:10px; max-width:10px;">${fmtDate(g.data)}</td>`;
+            rowsHtmlCozinha += `<td rowspan="${n}" style="width:10px; max-width:10px;" data-dt="${g.data||''}">${fmtDate(g.data)}</td>`;
             rowsHtmlCozinha += `<td rowspan="${n}" style="width:6px; max-width:6px;">${getWeekdayAbbr(g.data)}</td>`;
           }
           rowsHtmlCozinha += `<td>${fmtTime(it.hora) || '-'}</td>`;
@@ -2536,7 +2569,7 @@ function buildDocumentHTMLClassico(){
             body += `<td>${arr.join(', ')}</td>`;
           }
         } else if(f.type==='date'){
-          body += `<td style="width:10px; max-width:10px;">${fmtDate(entry.data[f.key])}</td>`;
+          body += `<td style="width:10px; max-width:10px;" data-dt="${entry.data[f.key]||''}">${fmtDate(entry.data[f.key])}</td>`;
           body += `<td style="width:6px; max-width:6px;">${getWeekdayAbbr(entry.data[f.key])}</td>`;
         } else if(f.type==='time'){
           body += `<td>${fmtTime(entry.data[f.key]) || '-'}</td>`;
