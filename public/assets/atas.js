@@ -1255,9 +1255,33 @@ function blocoPessoasCad() {
 }
 function conferiEndereco(id) { const p = DB.cad.pessoas.find(x => x.id === id); if (!p) return; delete p.endOrig; guardar(); desenharCad(); }
 function filtrarPessoas() { const f = norm(FILTRO_PES); document.querySelectorAll('#listaPes details.pes').forEach(d => { const p = DB.cad.pessoas.find(x => x.id === d.dataset.pid); d.hidden = !!f && !norm(p ? p.nome : '').includes(f); }); }
+// nomes em campos separados (3 colunas): ✕ tira; "+ Nome" (ou Enter) acrescenta outro
+function nomesGrid(base) {
+  const v = getP(DB.cad, base) || [];
+  const l = v.length ? v : [''];
+  return `<div class="nm-g">${l.map((n, j) => `<div class="nm"><input data-b="c:${base}.${j}" data-nmb="${base}" value="${esc(n)}" placeholder="Nome" list="dlPessoas" autocomplete="off" aria-label="Nome ${j + 1}"><button type="button" class="x" title="Tirar" aria-label="Tirar ${esc(n || 'nome')}" onclick="remNome('${base}',${j})">${ICO('x')}</button></div>`).join('')}</div>
+    <div class="linha-b"><button type="button" class="mais" onclick="addNome('${base}')">${ICO('plus')}Nome</button></div>`;
+}
+function addNome(base) {
+  let v = getP(DB.cad, base); if (!Array.isArray(v)) return;
+  if (!v.length) v.push('');
+  v.push(''); guardar(); desenharCad();
+  const ins = document.querySelectorAll(`[data-nmb="${base}"]`); if (ins.length) ins[ins.length - 1].focus();
+}
+function remNome(base, j) {
+  const v = getP(DB.cad, base); if (!Array.isArray(v)) return;
+  const [n] = v.splice(j, 1); guardar(); desenharCad();
+  if (String(n || '').trim()) UI.toast(`“${n}” tirado.`, { action: { label: 'Desfazer', icon: 'undo', fn: () => { v.splice(j, 0, n); guardar(); desenharCad(); } } });
+}
+// Enter num nome: abre o próximo campo (ou vai para o seguinte, se já existir)
+document.addEventListener('keydown', e => {
+  const el = e.target; if (e.key !== 'Enter' || !el.dataset || !el.dataset.nmb) return;
+  e.preventDefault(); const ins = [...document.querySelectorAll(`[data-nmb="${el.dataset.nmb}"]`)], k = ins.indexOf(el);
+  if (k < ins.length - 1) ins[k + 1].focus(); else if (el.value.trim()) addNome(el.dataset.nmb);
+});
 function blocoNomes(k, ic, tit, sub, ph) {
   const v = DB.cad[k];
-  return bloco(ic, tit, sub, `<textarea data-b="c:${k}" data-t="linhas" rows="${Math.min(16, Math.max(5, limpos(v).length + 2))}" placeholder="${ph}">${esc(v.join('\n'))}</textarea>`, `<em data-d="n:${k}">${limpos(v).length}</em>`);
+  return bloco(ic, tit, sub, nomesGrid(k), `<em data-d="n:${k}">${limpos(v).length}</em>`);
 }
 /* ---------- anciães: vêm do cadastro do Relatório de Igrejas ---------- */
 const REG_IGREJAS = { 'campo mourao': 'campomourao', cianorte: 'cianorte', ubirata: 'ubirata', pitanga: 'pitanga', goioere: 'goioere', ivaipora: 'ivaipora' };
@@ -1325,7 +1349,7 @@ function blocoSetores() {
   return bloco('grid', 'Colaboradores por setor', 'Irmãos que colaboram nos diversos setores da administração', S.map((s, i) => `<div class="cat setor"><div class="cat-h"><span class="tag" style="font-size:12px">${rot[i]}</span><input data-b="c:setores.${i}.nome" value="${esc(s.nome)}" placeholder="Nome do setor">
       <label class="ck" style="font-size:12.5px;white-space:nowrap" title="Numera como a.1), a.2)…"><input type="checkbox" data-b="c:setores.${i}.sub" data-r="cad"${s.sub ? ' checked' : ''}>subsetor</label>
       <button type="button" class="mv" title="Subir" onclick="moverSetor(${i},-1)">${ICO('arrow-up')}</button><button type="button" class="mv" title="Descer" onclick="moverSetor(${i},1)">${ICO('arrow-down')}</button><button type="button" class="x" title="Remover setor" onclick="remSetor(${i})">${ICO('trash')}</button></div>
-      <textarea data-b="c:setores.${i}.nomes" data-t="linhas" rows="${Math.max(2, limpos(s.nomes).length + 1)}" placeholder="Um nome por linha">${esc(s.nomes.join('\n'))}</textarea></div>`).join('') + `<div class="linha-b"><button type="button" class="mais" onclick="addSetor()">${ICO('plus')}Setor</button></div>`);
+      ${nomesGrid(`setores.${i}.nomes`)}</div>`).join('') + `<div class="linha-b"><button type="button" class="mais" onclick="addSetor()">${ICO('plus')}Setor</button></div>`);
 }
 function blocoTextos() {
   const T = DB.cad.textos;
@@ -1637,7 +1661,8 @@ function linhasCont(a, gs) {
 }
 function assinContabil(a) {
   const P = n => pessoa(n) || {};
-  const pr = cargo(a, 'presidente'), te = cargo(a, 'tesoureiro'), co = cargo(a, 'contador');
+  // o contador não é cargo do estatuto: se a ata foi criada antes de ele ser preenchido, vem do cadastro atual
+  const pr = cargo(a, 'presidente'), te = cargo(a, 'tesoureiro'), co = cargo(a, 'contador') || String((DB.cad.adm.cargos || {}).contador || '').trim();
   const l = (nome, cpf, rot, crc) => `<div class="as as-c"><div class="ln"></div><div class="an">${esc(String(nome || '').toUpperCase())}</div>${crc ? `<div class="ac">CRC: ${esc(crc)}</div>` : ''}<div class="ac">CPF: ${esc(cpf || '______')}</div><div class="ac"><b>${rot}</b></div></div>`;
   return `<div class="assin-c">${l(pr, P(pr).cpf, 'PRESIDENTE')}${l(te, P(te).cpf, 'TESOUREIRO')}${co ? l(co, P(co).cpf, 'CONTADOR', a.comp.crc || DB.cad.adm.crc) : ''}</div>`;
 }
@@ -1852,10 +1877,11 @@ table.tp tr{break-inside:avoid}
 .dc li{break-inside:avoid;margin-bottom:.4mm}
 .cf-l{margin:0 0 2mm;padding-left:6mm}
 .cp-sup{margin-left:2mm}
-.setores{columns:2;column-gap:10mm;font-size:10.5pt}
+.setores{font-size:10.5pt}
 .st{break-inside:avoid;margin-bottom:4mm}
 .st-h{margin-bottom:1mm}
-.st ul{margin:0;padding:0;list-style:none}
+.st ul{margin:0;padding:0;list-style:none;columns:2;column-gap:10mm}
+.st li{break-inside:avoid}
 .st li::before{content:"- "}
 .conc p{text-indent:24mm;text-align:justify;margin-bottom:6mm;line-height:1.55}
 .as-d{text-align:right;margin:6mm 0 12mm}

@@ -238,6 +238,15 @@ label small{font-weight:500;text-transform:none;letter-spacing:0;color:#a39a85}
 .cat + .cat{margin-top:8px}
 .cat-h{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .cat-h input{font-weight:700}
+/* nomes (auxiliares e colaboradores): campos separados em 3 colunas */
+.nm-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}
+.nm{display:flex;align-items:center;gap:4px}
+.nm input{flex:1;min-width:0}
+.nm .x{flex:none;width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:8px;background:none;border:1px solid transparent;color:#8a8371}
+.nm .x:hover{border-color:#e4dcc9;color:#b04b3c}
+.nm .x .ic{width:14px;height:14px}
+@media (max-width:760px){.nm-g{grid-template-columns:1fr 1fr}}
+@media (max-width:460px){.nm-g{grid-template-columns:1fr}}
 
 /* contábil */
 .cont-abas{display:flex;gap:4px;background:#ece6d6;padding:4px;border-radius:10px;width:max-content;max-width:100%;margin-bottom:12px}
