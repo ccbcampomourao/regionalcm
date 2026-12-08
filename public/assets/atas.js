@@ -1711,8 +1711,8 @@ function docConclusao(a) {
   const e = DB.cad.ent, c = a.comp;
   const conc = `<section class="folha">${pagina(`<h2 class="cp-tit">CONCLUSÃO</h2><div class="conc">${DB.cad.textos.conclusao.split(/\n\s*\n/).map(p => `<p>${esc(p.trim())}</p>`).join('')}</div>`)}</section>`;
   const ass = `<section class="folha">${pagina(`<p class="as-d">${esc(e.regiao)}, ${dataExt2(a.data)}.</p>
-    <table class="as-t"><tr><th>Anciães:</th><td>${c.anciaes.map(n => `<div class="as-l"><span>${esc(n)}</span><i></i></div>`).join('')}</td></tr></table>
-    <p class="as-adm"><b>Administração:</b></p><table class="as-t as-t2">${['presidente', 'secretario', 'tesoureiro'].map(k => `<tr><th>${CARGO_ROT[k]}:</th><td><div class="as-l"><span>${esc(c.cargos[k] || '')}</span><i></i></div></td></tr>`).join('')}</table>`)}</section>`;
+    <table class="as-t"><tr><th>Anciães:</th><td>${c.anciaes.map(n => `<div class="as-l"><span>${esc(n)}</span></div>`).join('')}</td></tr></table>
+    <p class="as-adm"><b>Administração:</b></p><table class="as-t as-t2">${['presidente', 'secretario', 'tesoureiro'].map(k => `<tr><th>${CARGO_ROT[k]}:</th><td><div class="as-l"><span>${esc(c.cargos[k] || '')}</span></div></td></tr>`).join('')}</table>`)}</section>`;
   return conc + ass;
 }
 function docPresenca(a) {
@@ -1722,7 +1722,7 @@ function docPresenca(a) {
   return `<section class="folha presenca"><h2 class="pr-t">TERMO DE ABERTURA</h2>
     <p class="pr-p">Assinaturas de irmãos presentes à ${NOME_TIPO[a.tipo]}, realizada na casa de oração ${esc(L.casa)}, situada à ${end}, dia ${a.data ? dataExt2(a.data) : '____'}.</p>
     <h2 class="pr-t2">LISTA DE ASSINATURAS</h2>
-    <table class="pr"><thead><tr><th>NOME</th><th>R.G.</th><th>ASSINATURA</th></tr></thead><tbody>${'<tr><td></td><td></td><td></td></tr>'.repeat(linhas)}</tbody></table></section>
+    <table class="pr"><thead><tr><th>NOME</th><th>R.G. OU CPF</th><th>ASSINATURA</th></tr></thead><tbody>${'<tr><td></td><td></td><td></td></tr>'.repeat(linhas)}</tbody></table></section>
     <section class="folha presenca"><h2 class="pr-t">TERMO DE ENCERRAMENTO</h2>
     <p class="pr-p pr-c">Assinaram e compareceram a esta ${NOME_TIPO[a.tipo]} ${a.presentes != null ? numExt(a.presentes) : '(__________)'} irmãos.</p>
     <p class="pr-d">${esc(e.regiao)}, ${a.data ? dataExt2(a.data) : '____ de __________ de ____'}.</p>
@@ -1741,8 +1741,8 @@ function docTermoPosse(a) {
   if (temAcao(a, 'conselho')) grupos.push({ t: 'Conselho Fiscal', ini: a.cf.inicio, fim: a.cf.fim, l: limpos(a.cf.membros).map(n => ['Membro do Conselho Fiscal', n]).concat(a.cf.suplente ? [['Suplente do Conselho Fiscal', a.cf.suplente]] : []) });
   if (!grupos.length) return '';
   const e = DB.cad.ent;
-  const h = grupos.map(g => `<p class="tp-p">Na ${NOME_TIPO[a.tipo]} realizada em ${dataPorExtenso(a.data)}, foram apresentados e empossados os irmãos abaixo, para o mandato que vigorará do dia ${dataPorExtenso(g.ini)} até o dia ${dataPorExtenso(g.fim)}, os quais assinam o presente termo (${esc(g.t)}):</p>
-    <table class="tp"><thead><tr><th>CARGO</th><th>NOME</th><th>ASSINATURA</th></tr></thead><tbody>${g.l.map(([c, n]) => `<tr><td>${esc(c)}</td><td><b>${esc(n)}</b></td><td></td></tr>`).join('')}</tbody></table>`).join('');
+  const h = grupos.map(g => `<div class="tp-g"><p class="tp-p">Na ${NOME_TIPO[a.tipo]} realizada em ${dataPorExtenso(a.data)}, foram apresentados e empossados os irmãos abaixo, para o mandato que vigorará do dia ${dataPorExtenso(g.ini)} até o dia ${dataPorExtenso(g.fim)}, os quais assinam o presente termo (${esc(g.t)}):</p>
+    <table class="tp"><thead><tr><th>CARGO</th><th>NOME</th><th>ASSINATURA</th></tr></thead><tbody>${g.l.map(([c, n]) => `<tr><td>${esc(c)}</td><td><b>${esc(n)}</b></td><td></td></tr>`).join('')}</tbody></table></div>`).join('');
   return `<section class="folha">${pagina(`<h2 class="cp-tit">TERMO DE POSSE</h2>${h}<p class="tp-d">${esc(e.regiao)}, ${dataExt2(a.data)}.</p>`)}</section>`;
 }
 function documentoHTML(a) {
@@ -1760,7 +1760,7 @@ function documentoHTML(a) {
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${a.tipo} ${a.data ? dataHif(a.data) : ''} - ${esc(DB.cad.ent.regiao)}</title><style>
 ${fontesCSS()}
 @page{size:A4 portrait;margin:16mm 18mm 16mm 24mm}
-@page cont{size:A4 portrait;margin:11mm 14mm 10mm 18mm}
+@page cont{size:A4 portrait;margin:7mm 14mm 10mm 18mm}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{font-family:'RobotoLista',Arial,sans-serif;color:#111;font-size:11pt;line-height:1.38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1812,7 +1812,11 @@ table.tp td{border:.8pt solid #222;padding:1.5mm 2mm;height:11mm}
 table.tp th:nth-child(1){width:30%}
 table.tp th:nth-child(2){width:36%}
 table.tp tr{break-inside:avoid}
-.tp-d{text-align:right;margin-top:6mm}
+.tp-d{text-align:right;margin-top:6mm;break-before:avoid}
+.tp-g{break-inside:avoid;page-break-inside:avoid}
+.tp-p{break-after:avoid}
+table.tp thead{display:table-header-group}
+table.tp tr{break-inside:avoid}
 .t-ata{text-align:center;font-family:'ArialAta',Arial,sans-serif;font-size:12pt;font-weight:700;margin:0 0 5mm}
 .ata{font-family:'ArialAta',Arial,sans-serif;font-size:12pt;line-height:1.15}
 .ata p{text-align:justify;overflow:hidden;margin:0}
@@ -1839,18 +1843,19 @@ table.tp tr{break-inside:avoid}
 .rl-l li{padding-left:4mm;text-indent:-4mm}
 .rl-l li::before{content:"- "}
 .cont{font-family:'RobotoLista',Arial,sans-serif;page:cont}
-.cc{border-bottom:2pt solid #111;margin-bottom:4mm}
-.cc1{display:flex;justify-content:space-between;align-items:flex-end;font-size:7.5pt;font-weight:700;border-bottom:.8pt solid #111;padding-bottom:1.5mm}
-.cc1 span{flex:1}
-.cc1 .cc-n{flex:1.5;white-space:nowrap}
+.cc{border-bottom:1.5pt solid #111;margin-bottom:1.2mm}
+.cc1{display:flex;justify-content:space-between;align-items:flex-end;gap:3mm;font-size:6.6pt;font-weight:700;border-bottom:.8pt solid #111;padding-bottom:.8mm}
+.cc1 span{flex:1 1 0;white-space:nowrap;min-width:max-content}
+.cc1 .cc-n{flex:1.3 1 0}
 .cc1 span:last-child{text-align:right}
-.cc-n{text-align:center;font-size:11pt}
-.cc-n small{display:block;font-size:7.5pt}
-.cc2{text-align:center;font-weight:700;font-size:14pt;padding:2.5mm 0;letter-spacing:.02em}
+.cc-n{text-align:center;font-size:9.5pt}
+.cc-n small{display:block;font-size:6.6pt}
+.cc2{text-align:center;font-weight:700;font-size:11pt;padding:.9mm 0 .8mm;letter-spacing:.02em;white-space:nowrap}
 .ct{width:100%;border-collapse:collapse;font-size:8.8pt;line-height:1.2}
 .ct td{padding:.75mm 0 .35mm;border-bottom:.6pt dotted #555}
 .ct td:last-child{text-align:right;white-space:nowrap;width:38mm;font-variant-numeric:tabular-nums}
 .ct tr.s td{font-weight:700;border-bottom:none;padding-top:2mm}
+.ct tr.s:first-child td{padding-top:.4mm}
 .ct tr.s td:last-child{font-size:8.5pt}
 .ct tr.g td{font-weight:700;border-bottom:none;text-align:left}
 .ct tr.t td,.ct tr.tt td{font-weight:700}
@@ -1887,8 +1892,8 @@ table.tp tr{break-inside:avoid}
 .as-d{text-align:right;margin:6mm 0 12mm}
 .as-t{border-collapse:collapse;width:100%}
 .as-t th{text-align:left;vertical-align:top;width:30mm;font-weight:700;padding-top:1mm}
-.as-l{display:flex;align-items:flex-end;gap:4mm;height:9.5mm}
-.as-l span{flex:none;width:72mm}
+.as-l{display:flex;align-items:flex-end;gap:4mm;min-height:7mm}
+.as-l span{flex:1}
 .as-l i{flex:1;border-bottom:.6pt solid #444;height:0;margin-bottom:1mm}
 .as-adm{margin:10mm 0 2mm}
 .as-t2 th{padding-left:14mm;width:44mm}
@@ -1939,7 +1944,7 @@ function comBarraPrevia(html, a) {
   html,body{background:#525659}
   body{padding:0 0 28px}
   .folha{width:210mm;min-height:297mm;margin:0 auto 18px;background:#fff;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:16mm 18mm 16mm 24mm;zoom:var(--z,1);position:relative}
-  .folha.cont{padding:11mm 14mm 10mm 18mm}
+  .folha.cont{padding:7mm 14mm 10mm 18mm}
   .folha.rl{padding:10mm 16mm 18mm 20mm}
   .rod-r{display:none}
   .rod-tela{display:block!important;position:absolute;left:0;right:0;bottom:7mm}
