@@ -17,7 +17,7 @@
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
   const CARGOS = [['Ancião', 'Anciães'], ['Diácono', 'Diáconos'], ['Cooperador do Ofício Ministerial', 'Cooperadores do Ofício Ministerial'], ['Cooperador de Jovens e Menores', 'Cooperadores de Jovens e Menores'], ['Encarregado Regional', 'Encarregados Regionais'], ['Encarregado Local', 'Encarregados Locais'], ['Examinadora', 'Examinadoras']];
-  const INSTRUMENTOS = ['Violino', 'Viola', 'Violoncelo', 'Flauta', 'Clarinete', 'Clarinete Alto', 'Clarinete Baixo', 'Oboé', "Oboé d'Amore", 'Corne Inglês', 'Fagote', 'Saxofone Soprano', 'Saxofone Alto', 'Saxofone Tenor', 'Saxofone Barítono', 'Saxofone Baixo', 'Trompete', 'Cornet', 'Flugelhorn', 'Trompa', 'Trombone', 'Trombonito', 'Euphonium', 'Tuba', 'Acordeon', 'Órgão'];
+  const INSTRUMENTOS = ['Violino', 'Viola', 'Violoncelo', 'Flauta', 'Clarinete', 'Clarinete Alto', 'Clarinete Baixo', 'Oboé', "Oboé d'Amore", 'Corne Inglês', 'Fagote', 'Saxofone Soprano', 'Saxofone Alto', 'Saxofone Tenor', 'Saxofone Barítono', 'Saxofone Baixo', 'Trompete', 'Cornet', 'Flugelhorn', 'Trompa', 'Trombone', 'Trombonito', 'Euphonium', 'Tuba', 'Acordeon'];   // Órgão só no link das organistas
   const ordCargo = c => { const k = CARGOS.findIndex(([s]) => norm(s) === norm(c)); return k < 0 ? 50 : k; };
   const plural = c => { const x = CARGOS.find(([s]) => norm(s) === norm(c)); return x ? x[1] : (c || 'Outros'); };
   const ordInst = (a, b) => { const ia = INSTRUMENTOS.indexOf(a), ib = INSTRUMENTOS.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'pt-BR'); };
@@ -183,7 +183,10 @@
   }
   const ministerio = () => S.irmaos.slice().sort((a, b) => ordCargo(a.cargo) - ordCargo(b.cargo) || norm(a.nome).localeCompare(norm(b.nome), 'pt-BR'));
   const presentes = () => S.irmaos.filter(i => S.marcas[i.id]).length;
-  const musicos = () => S.locais.reduce((a, l) => a + total(l), 0);
+  // mesma conta do relatório: músicos lançados (sem o órgão, que conta como organista)
+  // + quem é do ministério, está presente e tocou um instrumento (examinadora conta como organista)
+  const musicos = () => S.locais.reduce((a, l) => a + Math.max(0, total(l) - orgDe(l)), 0)
+    + S.irmaos.filter(i => S.marcas[i.id] && i.grupo !== 'Examinadoras' && (S.toca[i.id] || {}).inst && norm(S.toca[i.id].inst) !== 'orgao').length;
   const nLocs = () => S.locais.filter(l => String(l.nome).trim() || total(l)).length;
   function mostrarVivo() {
     const el = document.getElementById('vivo'); if (!el) return;
@@ -288,7 +291,7 @@
     contMin();
   }
   function contMin() {
-    const el = document.getElementById('contMin'); if (el && S.modo === 'org') { el.textContent = S.irmaos.length ? `${presentes()} de ${S.irmaos.length} presente${presentes() === 1 ? '' : 's'}` : ''; return; }
+    const el = document.getElementById('contMin'); if (S.modo === 'org') { if (el) el.textContent = S.irmaos.length ? `${presentes()} de ${S.irmaos.length} presente${presentes() === 1 ? '' : 's'}` : ''; desenharOrgResumo(); return; }
     if (el) el.innerHTML = `<span><b>${presentes()}</b>presentes</span><span><b>${S.irmaos.length}</b>na lista</span>`;
     cabecalho();
   }
@@ -543,7 +546,8 @@
   }
   function desenharOrgResumo() {
     const ls = S.locais.filter(l => orgDe(l)).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
-    const tot = ls.reduce((a, l) => a + orgDe(l), 0);
+    // mesma conta do relatório: organistas lançadas + examinadoras presentes
+    const tot = ls.reduce((a, l) => a + orgDe(l), 0) + presentes();
     const t = document.getElementById('ogTot'); if (t) t.innerHTML = `<span><b>${tot}</b>organista${tot === 1 ? '' : 's'}</span><span><b>${ls.length}</b>localidade${ls.length === 1 ? '' : 's'}</span>`;
     const el = document.getElementById('ogLista'); if (el) el.innerHTML = ls.length ? ls.map(l => `<div class="${norm(l.nome) === norm(LF.loc) ? 'eu' : ''}"><span>${esc(l.nome)}</span><b>${orgDe(l)}</b></div>`).join('') : '<div class="vazio">Nenhuma organista lançada ainda.</div>';
   }
@@ -571,7 +575,7 @@
   function qcOpcoes(id) {
     const ant = S.antes[id], uso = {};
     Object.values(S.toca).forEach(t => { if (t.inst) uso[t.inst] = (uso[t.inst] || 0) + 1; });
-    return { ant, l: [...new Set([ant].concat(Object.keys(uso).sort((a, b) => uso[b] - uso[a]), ['Violino', 'Trompete', 'Trombone', 'Órgão', 'Tuba', 'Clarinete', 'Saxofone Alto', 'Euphonium']).filter(Boolean))].slice(0, 8) };
+    return { ant, l: [...new Set([ant].concat(Object.keys(uso).sort((a, b) => uso[b] - uso[a]), ['Violino', 'Trompete', 'Trombone', 'Tuba', 'Clarinete', 'Saxofone Alto', 'Euphonium']).filter(Boolean))].slice(0, 8) };
   }
   function qcInstDesenhar() {
     const el = document.getElementById('qcInst'); if (!el || !S) return;
@@ -630,7 +634,7 @@
       if (ops.some(op => op.t === 'l' || op.t === 'l-')) { if (MUS_MODO === 'form') lfResumo(); else desenharLocais(); }
       desenharTotais();
     }
-    if (ops.some(op => op.t === 'm' || op.t === 'mc' || op.t === 'i' || op.t === 'i-')) cabecalho();
+    if (ops.some(op => op.t === 'm' || op.t === 'mc' || op.t === 'i' || op.t === 'i-' || op.t === 'x')) cabecalho();
   }
   function difLocal(l) {
     const d = document.querySelector(`[data-dif="${l.id}"]`), sm = soma(l);
@@ -708,7 +712,7 @@
   document.addEventListener('change', e => {
     const x = e.target.closest && e.target.closest('[data-xi]');
     if (x && S && x.value === '__outro') { const id = x.dataset.xi; TODOS_INST[id] = 1; const ins = (S.toca[id] || {}).inst || ''; x.innerHTML = `<option value="">Não tocou</option>${INSTRUMENTOS.concat(ins && !INSTRUMENTOS.includes(ins) ? [ins] : []).map(v => `<option${v === ins ? ' selected' : ''}>${esc(v)}</option>`).join('')}`; x.value = ins; x.focus(); try { x.showPicker && x.showPicker(); } catch (er) {} return; }
-    if (x && S) { const id = x.dataset.xi; if (!S.marcas[id]) return; if (S.marcas[id] !== 'meu') return; if (x.value) S.toca[id] = Object.assign({ loc: '' }, S.toca[id] || {}, { inst: x.value }); else if (S.toca[id]) S.toca[id].inst = ''; enviar([{ t: 'x', c: S.chamada.id, i: id, inst: x.value }]); return; }
+    if (x && S) { const id = x.dataset.xi; if (!S.marcas[id]) return; if (S.marcas[id] !== 'meu') return; if (x.value) S.toca[id] = Object.assign({ loc: '' }, S.toca[id] || {}, { inst: x.value }); else if (S.toca[id]) S.toca[id].inst = ''; enviar([{ t: 'x', c: S.chamada.id, i: id, inst: x.value }]); cabecalho(); return; }
     const s = e.target.closest && e.target.closest('[data-add]'); if (!s || !s.value) return;
     const id = s.dataset.add, k = s.value; s.value = '';
     const l = S.locais.find(x => x.id === id); if (!l) return;

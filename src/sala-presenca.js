@@ -181,7 +181,7 @@ export class SalaPresencaMusical extends DurableObject {
   permitidoLink(op, eu, troca) {
     if (!op || typeof op !== 'object') return null;
     // somar/tirar músicos de uma localidade (o link das organistas só mexe no órgão)
-    if (op.t === 'l+') { if (op.c !== eu.c) return null; if (eu.modo === 'org' && normal(op.k) !== 'orgao') return null; return op; }
+    if (op.t === 'l+') { if (op.c !== eu.c) return null; if ((eu.modo === 'org') !== (normal(op.k) === 'orgao')) return null; return op; }   // órgão só pelo link das organistas; o das organistas só órgão
     const org = eu.modo === 'org';
     if (org && op.t !== 'm' && op.t !== 'i') return null;
     if (op.t === 'm') {
