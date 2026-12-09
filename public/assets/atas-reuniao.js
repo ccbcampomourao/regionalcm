@@ -103,6 +103,18 @@ function numeroAuto(a) {
   return DB.atas.filter(x => x.tipo === a.tipo && anoDe(x.data) === ano && String(x.data) <= String(a.data)).length || 1;
 }
 const numeroReuniao = a => a.numero || numeroAuto(a);
+// trocou a data à mão: o número que veio do calendário era da data antiga, então volta ao automático e procura a nova data no calendário
+document.addEventListener('change', e => {
+  const el = e.target; if (!el.dataset || el.dataset.b !== 'a:data') return;
+  const a = typeof ATA === 'function' ? ATA() : null; if (!ehReuniao(a)) return;
+  // a hora que veio do calendário acompanha a nova data; a digitada à mão fica
+  const hAnt = a.hora, horaDoCal = a.numeroCal && a.horaCal && a.hora === a.horaCal;
+  if (a.numeroCal) { a.numero = null; a.numeroCal = false; if (horaDoCal) a.hora = ''; guardar(); }
+  if (!a.data) { if (!a.hora) a.hora = hAnt; return; }
+  puxarCalendario(true).then(() => { if (!a.hora) { a.hora = hAnt; guardar(); desenharTudo(); } });
+});
+// digitou o número à mão: deixa de ser "do calendário"
+document.addEventListener('change', e => { const el = e.target; if (el.dataset && el.dataset.b === 'a:numero') { const a = ATA(); if (ehReuniao(a)) a.numeroCal = false; } });
 
 /* ---------- tesouraria: contas ---------- */
 const soma = l => r2(l.reduce((s, v) => s + (v || 0), 0));
@@ -143,10 +155,16 @@ function textoRico(t, a) {
 /* ---------- texto da ata ---------- */
 function textoTesouraria(a, s) {
   const t = s.tes, c = contasTes(t), R = v => v == null ? B('R$ ______') : B('R$ ' + fmtR(v));
+  // totais só saem quando os valores que entram neles foram preenchidos (senão ficam em branco, não "R$ 0,00")
+  const temRec = t.coletas != null || t.outras.some(o => o.v != null);
+  if (!temRec) c.rec = null;
+  if (!temRec || t.despesas == null) { c.rep = null; c.perm = null; }
   const quem = String(t.quem || '').trim() || cargo(a, 'tesoureiro');
   const ds = dataSaldoTes(a, t), mes = esc(mesTes(a, t));
   const outras = t.outras.filter(o => String(o.r || '').trim() || o.v != null).map(o => `${esc(fimFrase(o.r) || '______')}, ${R(o.v)}`);
-  let x = `O irmão ${N(quem)}, Tesoureiro, apresentou todo o movimento financeiro referente ao mês de ${mes}, informando que o saldo bancário apurado até o dia ${ds ? dataExt2(ds) : '____ de __________ de ____'} era de ${R(t.saldo)}; na sequência, apresentou o demonstrativo das receitas do mês, composto pelos seguintes valores: coletas do mês de ${mes}, ${R(t.coletas)}${outras.map(o => '; ' + o).join('')}; o total geral de receitas do mês perfaz o montante de ${R(c.rec)}; foram igualmente apresentadas as despesas financeiras do período, totalizando ${R(t.despesas)}, o que resultou em um saldo para repartição entre a Obra da Piedade e a Administração no valor de ${R(c.rep)}`;
+  const kq = Object.keys(a.comp.cargos || {}).find(k => /^(tesoureiro|vt1|vt2)$/.test(k) && quem && norm(a.comp.cargos[k]) === norm(quem));
+  const cq = kq && kq !== 'tesoureiro' ? (CARGO_EXT[kq] || 'Tesoureiro') : 'Tesoureiro';
+  let x = `O irmão ${N(quem)}, ${esc(cq)}, apresentou todo o movimento financeiro referente ao mês de ${mes}, informando que o saldo bancário apurado até o dia ${ds ? dataExt2(ds) : '____ de __________ de ____'} era de ${R(t.saldo)}; na sequência, apresentou o demonstrativo das receitas do mês, composto pelos seguintes valores: coletas do mês de ${mes}, ${R(t.coletas)}${outras.map(o => '; ' + o).join('')}; o total geral de receitas do mês perfaz o montante de ${R(c.rec)}; foram igualmente apresentadas as despesas financeiras do período, totalizando ${R(t.despesas)}, o que resultou em um saldo para repartição entre a Obra da Piedade e a Administração no valor de ${R(c.rep)}`;
   if (t.piedade != null) x += `; após análise, ficou deliberado transferir para o Departamento da Piedade o montante de ${R(t.piedade)}, permanecendo à disposição da Administração o valor de ${R(c.perm)}`;
   if (t.provisionado != null) x += `; do referido saldo, já se encontra provisionado o valor de ${R(t.provisionado)} para contas a pagar`;
   if (t.construcoes != null) x += `; foi informado também que as despesas acumuladas de construção, reforma e compra de terreno em andamento totalizam ${R(t.construcoes)}`;
@@ -225,7 +243,7 @@ const contarCal = c => c ? Object.keys(c.dias || {}).reduce((s, k) => s + (c.dia
 const anoCal = c => +((c && c.meta || {}).ano) || 0;
 const _cals = {};
 async function calendarioDoAno(ano) {
-  if (_cals[ano]) return _cals[ano];
+  if (ano in _cals) return _cals[ano];   // já procurado nesta visita (achou ou não): não busca de novo na nuvem
   try { const c = JSON.parse(localStorage.getItem(CHAVE_CAL) || 'null'); if (c && anoCal(c) === ano && contarCal(c)) return (_cals[ano] = c); } catch (e) {}
   if (!localStorage.getItem('session_token')) return null;
   try {
@@ -238,6 +256,7 @@ async function calendarioDoAno(ano) {
         if (anoCal(c) === ano && contarCal(c)) return (_cals[ano] = c);
       } catch (e) {}
     }
+    _cals[ano] = null;
   } catch (e) {}
   return null;
 }
@@ -252,8 +271,13 @@ function reunioesNoCalendario(cal, tipo) {
 async function puxarCalendario(silencioso) {
   const a = ATA(); if (!ehReuniao(a)) return;
   const hoje = new Date(), hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
-  const ano = anoDe(a.data) || hoje.getFullYear();
-  const cal = await calendarioDoAno(ano);
+  let ano = anoDe(a.data) || hoje.getFullYear();
+  let cal = await calendarioDoAno(ano);
+  // sem data e sem mais reuniões neste ano (ex.: criando a 1ª do ano que vem em dezembro): procura no calendário do ano seguinte
+  if (!a.data && !(cal && reunioesNoCalendario(cal, a.tipo).some(r => r.data >= hojeISO))) {
+    const prox = await calendarioDoAno(ano + 1);
+    if (prox && reunioesNoCalendario(prox, a.tipo).length) { cal = prox; ano = ano + 1; }
+  }
   if (!cal) { if (!silencioso) UI.toast(`Não achei o calendário anual de ${ano} (neste aparelho nem na nuvem). Preencha a data e o número à mão.`, 'info'); return; }
   const lst = reunioesNoCalendario(cal, a.tipo);
   if (!lst.length) { if (!silencioso) UI.toast(`O calendário de ${ano} não tem nenhuma ${a.tipo}${a.tipo === 'RLA' ? ' (nem RMA)' : ' (nem RML)'}.`, 'info'); return; }
@@ -266,7 +290,7 @@ async function puxarCalendario(silencioso) {
   if (i < 0) { if (!silencioso) UI.toast(`Não há ${a.tipo} no calendário em ${dataBR(a.data)}. As de ${ano}: ${lst.map(r => dataBR(r.data).slice(0, 5)).join(', ')}.`, 'info'); return; }
   const antes = { data: a.data, hora: a.hora, numero: a.numero };
   const r = lst[i];
-  a.data = r.data; if (r.hora && !(antes.data === r.data && a.hora)) a.hora = r.hora; a.numero = i + 1;
+  a.data = r.data; if (r.hora && !(antes.data === r.data && a.hora)) a.hora = r.hora; a.numero = i + 1; a.numeroCal = true; a.horaCal = r.hora || "";
   guardar(); desenharTudo();
   UI.toast(`Do calendário: ${i + 1}ª ${a.tipo} de ${ano}, em ${dataBR(r.data)}${r.hora ? ' às ' + horaEdital(r.hora) : ''}.`, { type: 'ok', action: { label: 'Desfazer', icon: 'undo', fn: () => { Object.assign(a, antes); guardar(); desenharTudo(); } } });
 }

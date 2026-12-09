@@ -551,6 +551,14 @@ document.addEventListener('focusout', e => {
   const v = parseBR(el.value); el.value = fmtR(v);
 });
 document.addEventListener('focusin', e => { const el = e.target; if (el.dataset && el.dataset.t === 'pnome') el.dataset.old = el.value; });
+// nome do irmão: o título do cartão acompanha enquanto digita (antes ficava "Sem nome" até redesenhar)
+document.addEventListener('input', e => {
+  const el = e.target; if (!el.dataset || el.dataset.t !== 'pnome') return;
+  const d = el.closest('details.pes'); if (!d) return;
+  const n = el.value.trim(), b = d.querySelector('summary .pn b'), av = d.querySelector('summary .av');
+  if (b) b.textContent = n || 'Sem nome';
+  if (av) av.textContent = n.split(' ').filter(Boolean).map(x => x[0]).slice(0, 2).join('').toUpperCase() || '?';
+});
 function redesenhar(o) { if (o === 'ed') desenharEditor(); else if (o === 'cad') desenharCad(); else if (o === 'tudo') desenharTudo(); }
 let _tDer = null;
 function agendarDerivados() { clearTimeout(_tDer); _tDer = setTimeout(derivados, 140); }
@@ -1229,7 +1237,7 @@ function blocoPessoasCad() {
     const i = DB.cad.pessoas.indexOf(p), b = k => `c:pessoas.${i}.${k}`;
     return `<details class="pes" data-pid="${p.id}"><summary><span class="av">${esc(ini)}</span><span class="pn"><b>${esc(p.nome || 'Sem nome')}</b><small>${usos.map(u => `<span class="tag">${esc(u)}</span>`).join('')}${falta.length ? `<span class="tag al">falta ${esc(falta.join(', '))}</span>` : (usos.length ? '' : esc([p.estadoCivil, p.profissao].filter(Boolean).join(' · ')))}</small></span><svg class="ic chv"><use href="/assets/icons.svg#i-chevron-right"></use></svg></summary>
       <div class="pc"><div class="grid g3">
-        ${campo('Nome completo', `<input data-b="${b('nome')}" data-t="pnome" value="${esc(p.nome)}">`, 's2')}${campo('Nacionalidade', inp(b('nacionalidade'), p.nacionalidade))}
+        ${campo('Nome completo', `<input data-b="${b('nome')}" data-t="pnome" data-r="cad" value="${esc(p.nome)}">`, 's2')}${campo('Nacionalidade', inp(b('nacionalidade'), p.nacionalidade))}
         ${campo('Estado civil', `<input data-b="${b('estadoCivil')}" value="${esc(p.estadoCivil)}" list="dlEC" placeholder="casado">`)}${campo('Profissão', inp(b('profissao'), p.profissao, 'placeholder="ex.: empresário"'), 's2')}
         ${campo('Documento', `<select data-b="${b('docTipo')}" data-r="cad"><option value="rg"${p.docTipo !== 'cin' ? ' selected' : ''}>RG</option><option value="cin"${p.docTipo === 'cin' ? ' selected' : ''}>CIN (nova identidade)</option></select>`)}
         ${campo(p.docTipo === 'cin' ? 'Número da CIN' : 'Número do RG <small>(com órgão)</small>', inp(b('doc'), p.doc, `placeholder="${p.docTipo === 'cin' ? '000.000.000-00' : 'ex.: 10.210.514-1-SESP/PR'}"`))}
@@ -1624,9 +1632,9 @@ function docRoteiro(a) {
   // ordem de subida ao púlpito (slides "Processos AGO")
   const pos = (n, rot, nome) => `<td><b>${n}</b><span>${rot}</span>${nome ? `<small>${esc(nome)}</small>` : ''}</td>`;
   const pulp = `<table class="pulp"><tr>${pos(4, 'Conselho Fiscal', '')}${pos(3, 'Tesoureiro', c.cargos.tesoureiro)}<td class="anc"><span>Ancião</span><small>${esc(a.anciao || '')}</small></td>${pos(1, 'Presidente', pr.nome)}${pos(2, 'Secretário', sc.nome)}</tr><tr><td colspan="5" class="aux"><b>5</b><span>Auxiliares (e vices)</span></td></tr><tr class="lados"><td colspan="2">Lado das irmãs</td><td></td><td colspan="2">Lado dos irmãos</td></tr></table>`;
-  return `<section class="folha roteiro"><div class="rt-cab"><div>${esc(e.nome)}</div><div>ROTEIRO PARA REALIZAÇÃO DE ${nTipo.toUpperCase()}</div></div>
-    <p class="rt-ob"><b>CULTO</b> – Andamento normal. A Assembleia será realizada antes da exortação da Palavra, suprimidos os testemunhos, não devendo se estender além de trinta minutos. Sobe ao púlpito toda a Administração (titulares, vices, auxiliares e Conselho Fiscal); não devem subir os colaboradores ou quaisquer outros.</p>
-    <table class="rt">${h}</table><p class="rt-pl"><b>Ordem de subida ao púlpito</b></p>${pulp}</section>`;
+  return `<section class="folha roteiro"><div class="rt-in"><div class="rt-cab"><div>${esc(e.nome)}</div><div>ROTEIRO PARA REALIZAÇÃO DE ${nTipo.toUpperCase()}</div></div>
+    <p class="rt-ob"><b>CULTO</b> – Sobe ao púlpito toda a Administração (titulares, vices, auxiliares e Conselho Fiscal). Colaboradores ficam na frente do púlpito.</p>
+    <table class="rt">${h}</table><p class="rt-pl"><b>Ordem de subida ao púlpito</b></p>${pulp}</div></section>`;
 }
 function tituloAta(a) {
   if (ehReuniao(a)) return tituloReuniao(a);
@@ -1745,6 +1753,11 @@ function docTermoPosse(a) {
     <table class="tp"><thead><tr><th>CARGO</th><th>NOME</th><th>ASSINATURA</th></tr></thead><tbody>${g.l.map(([c, n]) => `<tr><td>${esc(c)}</td><td><b>${esc(n)}</b></td><td></td></tr>`).join('')}</tbody></table></div>`).join('');
   return `<section class="folha">${pagina(`<h2 class="cp-tit">TERMO DE POSSE</h2>${h}<p class="tp-d">${esc(e.regiao)}, ${dataExt2(a.data)}.</p>`)}</section>`;
 }
+// o roteiro cabe sempre em uma folha: se passar, reduz tudo por igual (zoom), mantendo a largura
+const ROTEIRO_1FOLHA = `<script>(function(){function f(){var s=document.querySelector('.folha.roteiro .rt-in');if(!s)return;s.style.zoom='';s.style.width='168mm';
+var p=document.createElement('div');p.style.cssText='height:263mm;width:1px';s.parentNode.appendChild(p);var ah=p.offsetHeight;p.remove();var h=s.offsetHeight;
+if(h>ah){var k=Math.max(.55,ah/h*.995);s.style.zoom=k;s.style.width=(168/k)+'mm';}}
+f();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);addEventListener('load',f);addEventListener('beforeprint',f);})()<\/script>`;
 function documentoHTML(a) {
   a = a || ATA(); if (!a) return '<p>Nenhuma ata aberta.</p>';
   if (ehReuniao(a)) return documentoReuniaoHTML(a);
@@ -1790,14 +1803,15 @@ table.pg > thead > tr > td,table.pg > tbody > tr > td{padding:0;vertical-align:t
 .as .ln{border-top:.8pt solid #222;margin:0 4mm 1.2mm;height:0}
 .as .an{font-size:10.5pt}
 .as .ac{font-size:10pt}
-.rt-cab{text-align:center;font-family:'Times New Roman',serif;font-weight:700;border:.8pt solid #333;padding:1.2mm;margin-bottom:5mm;font-size:11pt;line-height:1.45}
+.rt-in{width:168mm}
+.rt-cab{text-align:center;font-family:'Times New Roman',serif;font-weight:700;border:.8pt solid #333;padding:1.2mm;margin-bottom:3mm;font-size:11pt;line-height:1.45}
 .rt{width:100%;border-collapse:collapse;font-family:'Times New Roman',serif;font-size:10.5pt;line-height:1.22}
 .rt th{width:24mm;border:.8pt solid #333;text-align:center;vertical-align:middle;padding:1.5mm;font-size:10.5pt}
 .rt td{border:.8pt solid #333;padding:.6mm 2mm .6mm 1mm;vertical-align:top}
 .rt td p{margin:.4mm 0;text-align:justify}
 .rt th small{font-weight:400;font-size:8.5pt}
 .rt-ob{font-family:'Times New Roman',serif;font-size:10pt;text-align:justify;margin:0 0 3mm;line-height:1.3}
-.rt-pl{font-family:'Times New Roman',serif;font-size:10.5pt;margin:5mm 0 2mm;text-align:center}
+.rt-pl{font-family:'Times New Roman',serif;font-size:10.5pt;margin:3mm 0 1.5mm;text-align:center}
 .pulp{width:100%;border-collapse:separate;border-spacing:2mm;font-family:'Times New Roman',serif;font-size:9pt;text-align:center;break-inside:avoid}
 .pulp td{border:.8pt solid #333;padding:1.5mm 1mm;vertical-align:top}
 .pulp td b{display:block;font-size:12pt}
@@ -1911,7 +1925,7 @@ table.pr tr{break-inside:avoid}
 .pr-d{text-align:right;margin:16mm 0 26mm}
 .pr-as{display:grid;grid-template-columns:1fr 1fr;gap:16mm}
 u{text-underline-offset:1.5pt}
-</style></head><body>${corpo}</body></html>`;
+</style></head><body>${corpo}${ROTEIRO_1FOLHA}</body></html>`;
 }
 function esperarFontes(doc, ms) {
   const f = doc && doc.fonts; if (!f || !f.load) return Promise.resolve();
