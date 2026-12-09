@@ -68,6 +68,8 @@
     var vivos = {}; outros.forEach(function (o) { vivos[o.email] = 1; });
     Object.keys(avisados).forEach(function (k) { if (!vivos[k]) delete avisados[k]; }); // saiu: avisa de novo se voltar
     mostrar();
+    // a tela pode conferir se alguém salvou depois (i.modificado) sem fazer outra consulta
+    try { window.dispatchEvent(new CustomEvent('presenca:info', { detail: i })); } catch (e) {}
     return i;
   }
 

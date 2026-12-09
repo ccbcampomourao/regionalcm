@@ -398,6 +398,8 @@ async function trazerDaNuvem(info, avisar) {
   const antes = JSON.stringify(DB);
   DB = normalizarDB(typeof d.conteudo === 'string' ? JSON.parse(d.conteudo) : d.conteudo);
   PENDENTE = false; ERRO_NUVEM = ''; CONFLITO = false; NOVA = null; REV++;
+  // anciães já lidos do Relatório de Igrejas nesta visita: continuam valendo (sem consultar de novo)
+  if (REL_ANC && REL_ANC.lst.length && DB.cad.anciaesFonte !== 'manual') DB.cad.anciaes = REL_ANC.lst.map(x => x.nome);
   gravarBase(info && info.modificado); NUVEM_EM = info ? info.modificado : NUVEM_EM; gravarLocal();
   if (!ATA()) SEL = maisRecente();
   desenharTudo();
@@ -460,6 +462,7 @@ async function carregarNuvem(manual) {
     if (!manual) {
       if (info.modificado <= lerBase()) { NOVA = null; mostrarEstado(); return; } // já tem esta versão
       if (vazio && !PENDENTE) { await trazerDaNuvem(info, false); return; }    // aparelho novo: traz o que está na nuvem
+      if (!PENDENTE) { await trazerDaNuvem(info, true); return; }               // nada por salvar aqui: fica com a versão nova (com "Desfazer")
       NOVA = info; mostrarEstado();
       UI.toast(`Há uma versão mais nova das atas na nuvem${info.por ? ', salva por ' + porTxt(info.por) : ''} ${quandoTxt(info.modificado)}.` + (PENDENTE ? ' Este aparelho também tem alterações não salvas.' : ''), { type: 'info', duration: 15000, action: { label: 'Carregar', icon: 'cloud-down', fn: () => carregarNuvem(true) } });
       return;
@@ -472,6 +475,16 @@ async function carregarNuvem(manual) {
   } catch (e) { if (manual) UI.toast('Não foi possível acessar a nuvem: ' + e.message, 'error'); }
   mostrarEstado();
 }
+// com as atas abertas: a consulta de presença (a cada 4 minutos, já existente) traz a hora do último salvamento.
+// Se alguém salvou depois, traz a versão nova sozinho quando este aparelho não tem nada por salvar; senão só avisa.
+let _trazendo = false, NUVEM_PRONTA = false;
+window.addEventListener('presenca:info', async ev => {
+  const i = ev.detail || {};
+  if (!NUVEM_PRONTA || !i.modificado || i.modificado <= lerBase() || SALVANDO || CONFLITO || _trazendo || !temSessao()) return;
+  if (PENDENTE || document.querySelector('.ui-modal')) { if (!NOVA || NOVA.modificado !== i.modificado) { NOVA = { existe: true, modificado: i.modificado, por: i.por }; mostrarEstado(); } return; }
+  _trazendo = true;
+  try { await trazerDaNuvem({ existe: true, modificado: i.modificado, por: i.por }, true); } catch (e) {} finally { _trazendo = false; }
+});
 // ao sair: grava neste aparelho na hora; se há alterações que não foram para a nuvem, o navegador pergunta
 function aoSair() { if (_tSalvar) { clearTimeout(_tSalvar); _tSalvar = null; gravarLocal(); } }
 window.addEventListener('pagehide', aoSair);
@@ -534,6 +547,8 @@ function onCampo(e) {
   const [r, cam] = el.dataset.b.split(':'); const o = raiz(r); if (!o) return;
   if (el.dataset.t === 'pnome' && e.type === 'change') renomearPessoa(el.dataset.old || '', el.value);
   setP(o, cam, lerCampo(el));
+  if (r === 'a' && cam === 'data') { o.dataPalpite = false; seguirData(o); }
+  if (r === 'a' && cam === 'editalData') o.editalAuto = false;
   if (el.dataset.t === 'pnome' && e.type === 'change') el.dataset.old = el.value;
   guardar();
   // redesenha depois que o foco já passou para o próximo campo (Tab continua funcionando)
@@ -570,6 +585,19 @@ function renomearPessoa(antigo, novo) {
   const c = DB.cad, troca = v => norm(v) === norm(antigo) ? novo : v;
   Object.keys(c.adm.cargos).forEach(k => { c.adm.cargos[k] = troca(c.adm.cargos[k]); });
   c.cf.membros = c.cf.membros.map(troca); c.cf.suplente = troca(c.cf.suplente);
+  c.auxiliares = c.auxiliares.map(troca); c.anciaes = c.anciaes.map(troca);
+  c.setores.forEach(s => { s.nomes = (s.nomes || []).map(troca); });
+  // é a mesma pessoa: o nome corrigido vale também nas atas já feitas (senão a qualificação some)
+  DB.atas.forEach(a => {
+    const k = a.comp || {}; Object.keys(k.cargos || {}).forEach(x => { k.cargos[x] = troca(k.cargos[x]); });
+    ['anciaes', 'auxiliares'].forEach(x => { if (Array.isArray(k[x])) k[x] = k[x].map(troca); });
+    (k.setores || []).forEach(s => { s.nomes = (s.nomes || []).map(troca); });
+    a.anciao = troca(a.anciao);
+    if (a.cf) { ['parecer', 'membros'].forEach(x => { if (Array.isArray(a.cf[x])) a.cf[x] = a.cf[x].map(troca); }); a.cf.leitor = troca(a.cf.leitor); a.cf.suplente = troca(a.cf.suplente); }
+    (a.ordem || []).forEach(o => { if (o.posse) o.posse.itens.forEach(p => { p.nome = troca(p.nome); p.anterior = troca(p.anterior); }); });
+    (a.assuntos || []).forEach(s => { if (s.tes) s.tes.quem = troca(s.tes.quem); });
+    if (a.lavraNome) a.lavraNome = troca(a.lavraNome);
+  });
 }
 const txtFalta = (n, f) => `${n.split(' ')[0]}: ${f[0] === 'sem cadastro' ? 'sem dados no cadastro' : 'falta ' + f.join(', ')}`;
 function faltasPessoa(nome) {
@@ -616,10 +644,41 @@ function compDoCadastro(cad) {
     setores: c.setores.map(s => ({ nome: s.nome, sub: !!s.sub, nomes: limpos(s.nomes) })).filter(s => s.nomes.length) });
 }
 const estavel = o => Array.isArray(o) ? '[' + o.map(estavel).join(',') + ']' : (o && typeof o === 'object') ? '{' + Object.keys(o).sort().map(k => JSON.stringify(k) + ':' + estavel(o[k])).join(',') + '}' : JSON.stringify(o == null ? '' : o);
-const compIgual = (a) => estavel(a.comp) === estavel(compDoCadastro());
+// a ata de posse (cargo vago) mostra a Administração de ANTES da posse, mesmo que o cadastro já tenha o empossado
+function compPara(a) {
+  const c = compDoCadastro();
+  (a && a.ordem || []).forEach(o => { if (o.acao === 'posse' && o.posse) o.posse.itens.forEach(x => {
+    const k = chaveCargo(x.cargo); if (!k || !CARGO_EXT[k] || !String(x.nome || '').trim()) return;
+    if (norm(c.cargos[k]) === norm(x.nome)) c.cargos[k] = String(x.anterior || '').trim();
+  }); });
+  return c;
+}
+const compIgual = (a) => estavel(a.comp) === estavel(compPara(a));
+/* A ata acompanha o cadastro sozinha (nomes dos cargos, anciães, auxiliares, colaboradores)
+   enquanto não tem data ou até 30 dias depois dela (prazo para registrar em cartório).
+   Depois disso fica com quem estava na época, e só muda por "Atualizar com o cadastro".
+   Não marca "alterações não salvas": é só o reflexo do cadastro. */
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const compVivo = a => !!a && (!partesData(a.data) || a.data >= somaDias(hojeISO(), -30));
+function sincComp(a) {
+  if (!compVivo(a)) return false;
+  let mudou = false;
+  if (!compIgual(a)) { a.comp = compPara(a); mudou = true; }
+  if (!ehReuniao(a)) {
+    const cad = DB.cad.cf, F = a.cf;
+    // AGE: não tem cartão do Conselho Fiscal, então ele vem sempre do cadastro
+    // AGO: só preenche o que está em branco (o que foi digitado na ata fica)
+    if (a.tipo === 'AGE' || (!limpos(F.membros).length && !String(F.suplente || '').trim())) {
+      if (estavel(F.membros) !== estavel(cad.membros) || String(F.suplente || '') !== String(cad.suplente || '')) { F.membros = cad.membros.slice(); F.suplente = cad.suplente; mudou = true; }
+    }
+    if (a.tipo === 'AGO' && !limpos(F.parecer).length && limpos(cad.membros).length && !agoAnterior(a)) { F.parecer = cad.membros.slice(); mudou = true; }
+  }
+  return mudou;
+}
+const agoAnterior = a => DB.atas.filter(x => x.tipo === 'AGO' && x.id !== a.id && x.data && (!a.data || String(x.data) < String(a.data))).sort((x, y) => String(y.data).localeCompare(String(x.data)))[0] || null;
 function atualizarComp() {
   const a = ATA(); if (!a) return;
-  const antes = clone(a.comp); a.comp = compDoCadastro(); guardar(); desenharEditor();
+  const antes = clone(a.comp); a.comp = compPara(a); guardar(); desenharEditor();
   UI.toast('Pessoas da ata atualizadas com o cadastro.', { type: 'ok', action: { label: 'Desfazer', icon: 'undo', fn: () => { a.comp = antes; guardar(); desenharEditor(); } } });
 }
 const cargo = (a, k) => String((a.comp.cargos || {})[k] || '').trim();
@@ -662,31 +721,80 @@ function novaAta(tipo) {
   if (ult && tipo === 'AGO') {
     // parte da AGO anterior: mesma estrutura, datas um ano depois, valores em branco
     a = normalizarAta(clone(ult));
-    a.id = novoId(); a.data = somaAno(ult.data, 1); a.editalData = somaAno(ult.editalData, 1); a.presentes = null; a.textoManual = null;
+    // mesmo dia da semana do ano anterior (15/03 domingo vira 14/03 domingo, não 15/03 segunda)
+    const dt = somaAno(ult.data, 1), dsem = d => { const p = partesData(d); return p ? new Date(p.y, p.m - 1, p.d).getDay() : 0; };
+    let aj = dsem(ult.data) - dsem(dt); if (aj > 3) aj -= 7; if (aj < -3) aj += 7;
+    a.id = novoId(); a.data = anoDe(somaDias(dt, aj)) === ano ? somaDias(dt, aj) : dt; a.dataPalpite = true; a.presentes = null; a.textoManual = null;
+    a.editalData = ult.editalData ? somaDias(a.data, difDias(ult.data, ult.editalData)) : somaDias(a.data, -14); a.editalAuto = true; a.dataRef = a.data;
+    // quem conduz, lavra e assina o edital: volta aos titulares (o substituto foi daquela vez)
+    a.conduz = 'presidente'; a.lavra = 'secretario'; a.editalCargo = 'presidente';
     a.exercicio = ano - 1;
-    a.ordem.forEach(o => { if (o.acao === 'conselho') o.texto = ACOES.conselho.txt.replace('{ano}', ano); if (o.acao === 'relatorio') o.texto = ACOES.relatorio.txt.replace('{exercicio}', ano - 1); });
+    // triênio, cargo vago e mudança de sede são daquele ano: a nova volta ao modelo normal (os outros assuntos ficam)
+    a.ordem = TIPOS_AGO.normal.ks.map(k => itemPadrao(k, ano)).concat(a.ordem.filter(o => o.acao === 'livre' && String(o.texto || '').trim()).map(o => Object.assign(o, { delib: '' })));
     a.rel = normalizarAta({}).rel; a.rel.assembleias = assembleiasDoExercicio(ano - 1);
     const plAnterior = totalGrupo(ult, ult.cont.bal.passivo.find(g => /PATRIM/.test(g.t)) || { i: [] });
     a.cont.dre.rec.concat(a.cont.dre.desp, a.cont.bal.ativo, a.cont.bal.passivo).forEach(g => g.i.forEach(x => { if (!x.auto) x.v = null; }));
     const ps = (a.cont.bal.passivo.find(g => /PATRIM/.test(g.t)) || { i: [] }).i.find(x => /PATRIM[ÔO]NIO SOCIAL/.test(x.r));
     if (ps && plAnterior) ps.v = plAnterior;
     // o parecer é do Conselho que serviu no exercício findo; o novo é o do cadastro
-    a.cf = Object.assign(a.cf, { parecer: limpos(ult.cf.membros).concat(['', '', '']).slice(0, 3), membros: DB.cad.cf.membros.slice(), suplente: DB.cad.cf.suplente, leitor: a.cf.leitor, inicio: `${ano}-04-01`, fim: `${ano + 1}-03-31` });
+    const parecer = limpos(ult.cf.membros);
+    a.cf = Object.assign(a.cf, { parecer: parecer.concat(['', '', '']).slice(0, 3), membros: DB.cad.cf.membros.slice(), suplente: DB.cad.cf.suplente, leitor: parecer.some(n => norm(n) === norm(a.cf.leitor)) ? a.cf.leitor : '', inicio: `${ano}-04-01`, fim: `${ano + 1}-03-31` });
     a.cf.novo = marcarNovos(a.cf.membros, a.cf.suplente, ult.cf);
-    a.ordem.forEach(o => { if (o.acao === 'trienio') o.texto = txtAcao('trienio', ano); });
   } else {
+    // sem uma do mesmo tipo: horário e ancião vêm da última assembleia de qualquer tipo
+    const outra = ult || DB.atas.filter(x => !ehReuniao(x)).sort((x, y) => String(y.data).localeCompare(String(x.data)))[0];
     a = normalizarAta({ tipo });
     a.data = ''; a.exercicio = tipo === 'AGO' ? ano - 1 : null;
     a.ordem = ordemPadrao(tipo, ano);
     a.cf = Object.assign(a.cf, { parecer: DB.cad.cf.membros.slice(), membros: DB.cad.cf.membros.slice(), suplente: DB.cad.cf.suplente, inicio: tipo === 'AGO' ? `${ano}-04-01` : '', fim: tipo === 'AGO' ? `${ano + 1}-03-31` : '' });
     if (tipo === 'AGO') a.rel.assembleias = assembleiasDoExercicio(ano - 1);
-    if (ult) { a.hora = ult.hora; a.anciao = ult.anciao; }
+    if (ult) a.hora = ult.hora;
+    if (outra) { a.anciao = outra.anciao; ['casa', 'endereco', 'qualificar'].forEach(k => { if (outra[k] != null) a[k] = outra[k]; }); }
   }
   a.comp = compDoCadastro();
   DB.atas.push(a); SEL = a.id; SELS.ass = a.id; guardar();
   if (ABA !== 'atas' || GRUPO !== 'ass') mudarAba('ass'); else desenharTudo();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  UI.toast(tipo === 'AGO' && ult ? `Nova AGO criada a partir da de ${anoDe(ult.data)}: datas um ano depois e valores em branco.` : `Nova ${tipo} criada. Preencha a data e os dados.`, 'ok');
+  UI.toast(tipo === 'AGO' && ult ? `Nova AGO criada a partir da de ${anoDe(ult.data)}: datas um ano depois e valores em branco. Procurando a data no calendário…` : `Nova ${tipo} criada. Procurando a data no calendário…`, 'ok');
+  puxarDataAssembleia(true);
+}
+/* ---------- data e horário da assembleia: do calendário anual ou da lista de Campo Mourão ---------- */
+const RE_ASS = { AGO: [/^\W*AGO\b/i, /assembl[eé]ia\s+geral\s+ordin/i], AGE: [/^\W*AGE\b/i, /assembl[eé]ia\s+geral\s+extra/i] };
+const LISTA_ASS = { AGO: 'assembleia_ordinaria', AGE: 'assembleia_extraordinaria' };
+async function datasAssembleia(tipo, anos) {
+  const out = [];
+  // lista de serviços de Campo Mourão guardada neste aparelho (sem consultar a nuvem)
+  try {
+    const st = JSON.parse(localStorage.getItem('ccb_lista_state_campomourao') || 'null');
+    ((st && st.sections) || []).filter(s => s.typeKey === LISTA_ASS[tipo]).forEach(s => (s.entries || []).forEach(e => { const d = e.data || {}; if (partesData(d.data)) out.push({ data: d.data, hora: horaCal(d.hora), onde: 'lista de serviços' }); }));
+  } catch (e) {}
+  for (const y of anos) {
+    const cal = await calendarioDoAno(y); if (!cal) continue;
+    Object.keys(cal.dias || {}).forEach(k => (cal.dias[k] || []).forEach(e => { const x = String(e.x || ''); if (RE_ASS[tipo].some(re => re.test(x))) out.push({ data: `${anoCal(cal)}-${k}`, hora: horaCal(e.h), onde: 'calendário anual' }); }));
+  }
+  const m = new Map();
+  out.forEach(r => { const j = m.get(r.data); if (!j || (!j.hora && r.hora)) m.set(r.data, r); });
+  return [...m.values()].sort((x, y) => x.data.localeCompare(y.data));
+}
+async function puxarDataAssembleia(silencioso) {
+  const a = ATA(); if (!a || ehReuniao(a)) return;
+  const id = a.id, hoje = hojeISO(), ano = anoDe(a.data) || +hoje.slice(0, 4);
+  let lst = await datasAssembleia(a.tipo, [ano]);
+  if (!a.data && !lst.some(r => r.data >= hoje)) lst = lst.concat(await datasAssembleia(a.tipo, [ano + 1]));
+  if (ATA() !== a || a.id !== id) return;   // trocou de ata enquanto procurava
+  const usadas = new Set(DB.atas.filter(x => x !== a && x.tipo === a.tipo).map(x => x.data));
+  let r = null;
+  if (a.data && !a.dataPalpite) r = lst.find(x => x.data === a.data) || null;
+  else if (a.dataPalpite) r = lst.find(x => anoDe(x.data) === anoDe(a.data) && !usadas.has(x.data)) || null;
+  else r = lst.find(x => x.data >= hoje && !usadas.has(x.data)) || lst.find(x => !usadas.has(x.data)) || null;
+  if (!r) {
+    if (!silencioso) UI.toast(lst.length ? `${a.data ? `Não há ${a.tipo} em ${dataBR(a.data)} no calendário.` : `Nenhuma ${a.tipo} livre no calendário.`} As que achei: ${lst.map(x => dataBR(x.data)).join(', ')}.` : `Não achei nenhuma ${a.tipo} no calendário anual nem na lista de serviços. Preencha a data à mão.`, 'info');
+    return;
+  }
+  const antes = clone(a);
+  a.data = r.data; a.dataPalpite = false; if (r.hora) a.hora = r.hora;
+  seguirData(a); guardar(); desenharTudo();
+  UI.toast(`Do ${r.onde}: ${a.tipo} em ${dataBR(r.data)}${r.hora ? ' às ' + horaEdital(r.hora) : ''}.`, { type: 'ok', action: { label: 'Desfazer', icon: 'undo', fn: () => { const i = DB.atas.findIndex(x => x.id === id); if (i >= 0) DB.atas[i] = antes; guardar(); desenharTudo(); } } });
 }
 // quem não estava no Conselho Fiscal da AGO anterior entra como "apresentado e empossado"
 function marcarNovos(membros, suplente, ant) {
@@ -769,6 +877,7 @@ function moverSetor(i, d) { const l = DB.cad.setores, j = i + d; if (j < 0 || j 
    Conferência (o que falta ou não bate)
    ===================================================================== */
 function conferir(a) {
+  sincComp(a);
   if (ehReuniao(a)) return conferirReuniao(a);
   const r = [];
   const add = (nivel, txt) => r.push({ nivel, txt });
@@ -777,8 +886,10 @@ function conferir(a) {
   else if (a.data && a.editalData > somaDias(a.data, -10)) add('er', 'Edital com menos de 10 dias de antecedência');
   const p = partesData(a.data);
   if (a.tipo === 'AGO' && p && (p.m > 3)) add('er', 'A AGO deve ser realizada até 31 de março');
+  if (a.dataPalpite && a.data) add('al', 'Data sugerida (mesmo dia da semana do ano passado): confira ou puxe do calendário');
   if (!a.ordem.length) add('er', 'Ordem do dia vazia');
   if (!conduz(a).nome) add('er', 'Falta quem conduz pela Administração');
+  if ((a.conduz || 'presidente') !== 'presidente' && (a.editalCargo || 'presidente') === 'presidente') add('al', `Quem conduz é o ${CARGO_ROT[a.conduz]}, mas o edital está assinado pelo Presidente: confira quem assinou`);
   if (!lavra(a).nome) add('er', 'Falta quem lavra a ata');
   if (!cargo(a, 'tesoureiro')) add('al', 'Falta o Tesoureiro (assina a ata)');
   if (!a.anciao) add('al', 'Falta o ancião que preside');
@@ -793,7 +904,11 @@ function conferir(a) {
   if (temAcao(a, 'parecer') && !a.cf.leitor) add('al', 'Falta quem lê o parecer');
   if (temAcao(a, 'conselho')) {
     const ns = limpos(a.cf.membros);
-    if (ns.length < 3) add('er', 'O Conselho Fiscal tem 3 membros');
+    if (ns.length < 3) {
+      // o Conselho Fiscal precisa de 3 membros: avisa quantos faltam nesta ata (e se o cadastro já tem os nomes)
+      const falta = 3 - ns.length, noCad = limpos(DB.cad.cf.membros).length;
+      add('er', `Conselho Fiscal: ${falta === 1 ? 'falta 1 membro' : `faltam ${falta} membros`} nesta ata (são 3)${noCad > ns.length ? ' · o cadastro já tem: toque em “Puxar do cadastro”' : ''}`);
+    }
     if (!a.cf.inicio || !a.cf.fim) add('er', 'Falta a vigência do mandato do Conselho Fiscal');
     else if (!/-04-01$/.test(a.cf.inicio) || !/-03-31$/.test(a.cf.fim)) add('al', 'Mandato do Conselho Fiscal fora do padrão (1º de abril a 31 de março)');
     if (a.qualificar) ns.concat(a.cf.suplente ? [a.cf.suplente] : []).forEach(n => { const f = faltasPessoa(n); if (f.length) add('al', txtFalta(n, f)); });
@@ -807,6 +922,10 @@ function conferir(a) {
     if (!o.texto.trim()) add('er', `${it} sem texto`);
     if (o.acao === 'livre' && !o.delib.trim()) add('al', `${it}: falta o que foi decidido`);
     if (o.acao === 'sede' && !String(o.sede || '').trim()) add('er', `${it}: falta o novo endereço da sede`);
+    if (o.acao === 'posse' && o.posse) {
+      const fa = o.posse.fimAno || a.comp.fim;
+      if (fa && a.data && `${fa}-03-31` < a.data && o.posse.itens.some(x => { const k = chaveCargo(x.cargo); return k && CARGO_EXT[k]; })) add('er', `${it}: o mandato terminaria em 31/03/${fa}, antes da assembleia (confira o triênio no cadastro)`);
+    }
     if (o.acao === 'posse' && o.posse) o.posse.itens.forEach(x => {
       if (!x.nome.trim() || !x.cargo.trim()) { add('al', `${it}: cargo ou nome em branco`); return; }
       if (!chaveCargo(x.cargo)) add('er', `${it}: “${x.cargo}” não é cargo do estatuto`);
@@ -887,7 +1006,8 @@ function blocoDados(a) {
     ${campo('Conduz pela Administração', sel('a:conduz', a.conduz, ['presidente', 'vp1', 'vp2']))}
     ${campo('Lavra a ata', sel('a:lavra', a.lavra, ['secretario', 'vs1', 'vs2']))}
     ${a.tipo === 'AGO' ? campo('Exercício do relatório', `<input inputmode="numeric" data-b="a:exercicio" data-t="int" data-r="ed" value="${a.exercicio || ''}">`) : ''}
-    <label class="ck ${a.tipo === 'AGO' ? '' : 's2'}" style="align-self:end;padding-bottom:9px"><input type="checkbox" data-b="a:qualificar" data-r="ed"${a.qualificar ? ' checked' : ''}>Qualificar os empossados <small style="color:var(--muted)">(RG, CPF e endereço)</small></label>
+    <label class="ck ${a.tipo === 'AGO' ? '' : 's2'}" style="align-self:end;padding-bottom:9px"><input type="checkbox" data-b="a:qualificar" data-r="ed"${a.qualificar ? ' checked' : ''}><span>Qualificar os empossados <small style="color:var(--muted)">(RG, CPF e endereço)</small></span></label>
+    <div class="s2 cal-l"><button type="button" class="mais" onclick="puxarDataAssembleia()">${ICO('calendar')}Puxar data e horário do calendário anual</button></div>
   </div><div class="dica" style="margin:12px 0 0">Na falta do titular, escolha o substituto legal: a ata, o edital e as assinaturas usam quem você marcar.</div>`);
 }
 
@@ -906,7 +1026,7 @@ function blocoEdital(a) {
           <div class="lin lin-po"><select data-b="a:ordem.${i}.posse.itens.${j}.motivo">${motivos.map(m => `<option${p.motivo === m ? ' selected' : ''}>${m}</option>`).join('')}</select><input data-b="a:ordem.${i}.posse.itens.${j}.anterior" value="${esc(p.anterior)}" list="dlPessoas" placeholder="Quem ocupava o cargo (vazio se estava vago)"><span></span></div></div>`).join('')}
         <div class="linha-b"><button type="button" class="mais" onclick="addPosse(${i})">${ICO('plus')}Mais um cargo</button></div></div>`;
     }
-    if (o.acao === 'trienio') extra = `<div class="dica" style="margin:0">A ata lista a Administração do cadastro (titulares, vices e auxiliares), com mandato de 1º de abril de ${anoDe(a.data) || '____'} a 31 de março de ${anoDe(a.data) ? anoDe(a.data) + 3 : '____'}. Atualize o cadastro antes e use “Puxar de novo” em “Pessoas desta ata”.</div>`;
+    if (o.acao === 'trienio') extra = `<div class="dica" style="margin:0">A ata lista a Administração do cadastro (titulares, vices e auxiliares), com mandato de 1º de abril de ${anoDe(a.data) || '____'} a 31 de março de ${anoDe(a.data) ? anoDe(a.data) + 3 : '____'}. Atualize o cadastro: a ata acompanha sozinha.</div>`;
     if (o.acao === 'sede') extra = campo('Novo endereço da sede', `<input data-b="a:ordem.${i}.sede" value="${esc(o.sede)}" placeholder="Rua ..., número ..., bairro ..., cidade">`);
     if (o.acao === 'relatorio') extra = `<div class="dica" style="margin:0">Os números vão nos cartões “Relatório do movimento” e “Relatórios contábeis”.</div>`;
     if (o.acao === 'parecer' || o.acao === 'conselho') extra = `<div class="dica" style="margin:0">Os nomes vão no cartão “Conselho Fiscal”.</div>`;
@@ -924,6 +1044,30 @@ function blocoEdital(a) {
     <div class="linha-b"><button type="button" class="mais" onclick="addItem()">${ICO('plus')}Adicionar item</button></div>`, `<em>${a.ordem.length} ${a.ordem.length === 1 ? 'item' : 'itens'}</em>`);
 }
 const somaDias = (iso, n) => { const p = partesData(iso); if (!p) return ''; const d = new Date(p.y, p.m - 1, p.d + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const difDias = (x, y) => { const p = partesData(x), q = partesData(y); return p && q ? Math.round((Date.UTC(q.y, q.m - 1, q.d) - Date.UTC(p.y, p.m - 1, p.d)) / 864e5) : 0; };
+/* ---------- a data da assembleia arrasta o que depende dela ----------
+   Exercício, mandato do Conselho Fiscal, textos da ordem do dia, assembleias do exercício
+   e data do edital acompanham a data enquanto estão no automático; o que foi mudado à mão fica. */
+const refAno = a => a.tipo === 'AGO' && a.exercicio ? +a.exercicio + 1 : anoDe(a.cf.inicio) || null;
+function seguirData(a) {
+  if (!a || ehReuniao(a)) return;
+  const p = partesData(a.data); if (!p || p.y < 2000) return;   // ainda digitando o ano (0002, 0020…): espera a data completa
+  const ant = partesData(a.dataRef) ? a.dataRef : '', ref = ant ? anoDe(ant) : refAno(a), ano = p.y;
+  // edital: sem data, sugere 15 dias antes; o sugerido acompanha a data (o digitado à mão fica)
+  if (!a.editalData) { a.editalData = somaDias(a.data, -14); a.editalAuto = true; }
+  else if (a.editalAuto && ant) a.editalData = somaDias(a.editalData, difDias(ant, a.data));
+  if (ref !== ano) {
+    if (a.tipo === 'AGO' && (!a.exercicio || (ref && +a.exercicio === ref - 1))) a.exercicio = ano - 1;
+    if (!a.cf.inicio || (ref && a.cf.inicio === `${ref}-04-01`)) a.cf.inicio = a.tipo === 'AGO' ? `${ano}-04-01` : a.cf.inicio;
+    if (!a.cf.fim || (ref && a.cf.fim === `${ref + 1}-03-31`)) a.cf.fim = a.tipo === 'AGO' ? `${ano + 1}-03-31` : a.cf.fim;
+    a.ordem.forEach(o => { if (ACOES[o.acao] && ACOES[o.acao].txt && [txtAcao(o.acao, ref), txtAcao(o.acao, null)].some(t => fimFrase(t) === fimFrase(o.texto))) o.texto = txtAcao(o.acao, ano); });
+    if (a.tipo === 'AGO') {
+      const atual = limpos(a.rel.assembleias);
+      if (!atual.length || (ref && estavel(atual) === estavel(assembleiasDoExercicio(ref - 1)))) a.rel.assembleias = assembleiasDoExercicio(+a.exercicio || ano - 1);
+    }
+  }
+  a.dataRef = a.data;
+}
 
 function blocoRelatorio(a) {
   const R = a.rel;
@@ -1014,22 +1158,25 @@ function blocoCF(a) {
 
 function cfDoCadastro() {
   const a = ATA(); a.cf.membros = DB.cad.cf.membros.slice(); a.cf.suplente = DB.cad.cf.suplente;
-  const ant = DB.atas.filter(x => x.tipo === 'AGO' && x.id !== a.id && String(x.data) < String(a.data)).sort((x, y) => String(y.data).localeCompare(String(x.data)))[0];
+  const ant = agoAnterior(a);
   if (ant) a.cf.novo = marcarNovos(a.cf.membros, a.cf.suplente, ant.cf);
+  if (!limpos(a.cf.parecer).length) a.cf.parecer = (ant ? limpos(ant.cf.membros) : DB.cad.cf.membros.slice()).concat(['', '', '']).slice(0, 3);
   guardar(); desenharEditor(); UI.toast('Conselho Fiscal puxado do cadastro.', 'ok');
 }
 function irPessoa(nome) { const p = pessoa(nome); if (!p) return novaPessoa(nome); FILTRO_PES = ''; mudarAba('cad'); setTimeout(() => { const d = document.querySelector(`details[data-pid="${p.id}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 60); }
 function blocoPessoas(a) {
   const c = a.comp;
   const linha = (r, v) => `<div><span>${r}</span><b>${esc(v || '—')}</b></div>`;
+  const vivo = compVivo(a);
   const dif = compIgual(a) ? '' : `<div class="difere">${ICO('alert')}<span>O cadastro mudou depois desta ata.</span><button type="button" onclick="atualizarComp()">${ICO('refresh')}Atualizar com o cadastro</button></div>`;
-  return bloco('user', 'Pessoas desta ata', 'Quem estava em cada cargo (vem do cadastro)', `${dif}<div class="snap">
+  const sub = vivo ? `Vêm do cadastro e acompanham o que você mudar lá${a.data ? ` (até ${dataBR(somaDias(a.data, 30))})` : ''}` : 'Quem estava em cada cargo na época (do cadastro)';
+  return bloco('user', 'Pessoas desta ata', sub, `${dif}<div class="snap">
     ${CARGOS.map(([k, r]) => linha(r, c.cargos[k])).join('')}
     ${linha('Mandato', c.inicio || c.fim ? `01/04/${c.inicio || '?'} a 31/03/${c.fim || '?'}` : '')}
     ${linha('Anciães', c.anciaes.length ? `${c.anciaes.length} irmãos` : '')}
     ${linha('Auxiliares', c.auxiliares.length ? `${c.auxiliares.length} irmãos` : '')}
     ${linha('Colaboradores', c.setores.length ? `${c.setores.reduce((s, x) => s + x.nomes.length, 0)} em ${c.setores.length} setores` : '')}
-  </div><div class="linha-b"><button type="button" class="mais" onclick="mudarAba('cad')">${ICO('edit')}Abrir o cadastro</button>${dif ? '' : `<button type="button" class="mais" onclick="atualizarComp()">${ICO('refresh')}Puxar de novo</button>`}</div>`);
+  </div><div class="linha-b"><button type="button" class="mais" onclick="mudarAba('cad')">${ICO('edit')}Abrir o cadastro</button>${dif || vivo ? '' : `<button type="button" class="mais" onclick="atualizarComp()">${ICO('refresh')}Puxar de novo</button>`}</div>`);
 }
 function blocoDoc(a) {
   const O = a.opc;
@@ -1060,12 +1207,13 @@ function contarPalavras(a) { const n = textoAtaPlano(a).split(/\s+/).filter(Bool
 function abrirTexto() { TEXTO_ABERTO = true; const f = document.getElementById('folhaTexto'); if (f) f.classList.remove('fechada'); }
 async function copiarTexto() {
   const a = ATA(); if (!a) return;
+  sincComp(a);
   const d = document.createElement('div'); d.innerHTML = tituloAta(a);
   const txt = d.textContent + '\n\n' + (a.textoManual != null ? String(a.textoManual).replace(/\s*\n+\s*/g, ' ').trim() : textoAtaPlano(a));
   try { await navigator.clipboard.writeText(txt); UI.toast('Texto da ata copiado.', 'ok'); }
   catch (e) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); UI.toast('Texto da ata copiado.', 'ok'); } catch (x) { UI.toast('Não foi possível copiar.', 'error'); } t.remove(); }
 }
-function textoMao() { const a = ATA(); a.textoManual = textoAtaPlano(a); guardar(); desenharEditor(); }
+function textoMao() { const a = ATA(); sincComp(a); a.textoManual = textoAtaPlano(a); guardar(); desenharEditor(); }
 async function textoAuto() {
   const ok = await UI.confirm('Voltar ao texto automático?', 'O que você escreveu à mão será descartado.', { ok: 'Voltar', danger: true });
   if (!ok) return; const a = ATA(); const ant = a.textoManual; a.textoManual = null; guardar(); desenharEditor();
@@ -1086,6 +1234,7 @@ function desenharEditor() {
         : `<button type="button" class="primary" onclick="novaAta('AGO')">${ICO('plus')}Nova AGO</button><button type="button" onclick="novaAta('AGE')">${ICO('plus')}Nova AGE</button>`}</div></div>`;
     montarIndice(); return;
   }
+  sincComp(a);
   const y = window.scrollY;
   let h = selMovel() + `<div class="heroi" id="heroi">${heroiHTML(a)}</div>`;
   if (ehReuniao(a)) h += desenharReuniao(a);
@@ -1148,6 +1297,7 @@ window.addEventListener('scroll', () => { if (_tInd) return; _tInd = requestAnim
 function derivados() {
   const a = ATA();
   if (a && ABA === 'atas') {
+    if (sincComp(a)) { desenharEditor(); return; }
     document.querySelectorAll('#ed [data-d]').forEach(el => {
       const k = el.dataset.d; let v = null;
       if (ehReuniao(a) && !['texto', 'titulo', 'palavras'].includes(k)) v = derivadosReuniao(a, el, k);
@@ -1319,7 +1469,7 @@ async function sincronizarAnciaes(manual) {
   const d = await lerRelatorioIgrejas();
   const lst = d ? ancDoRelatorio(d) : [];
   REL_ANC = { lst, igrejas: d ? d.igrejas.length : 0, onde: d ? d._onde : '', achou: !!d };
-  const redesenhar = () => { atualizarDatalists(); if (ABA === 'cad') desenharCad(); };
+  const redesenhar = () => { atualizarDatalists(); if (ABA === 'cad') desenharCad(); else desenharEditor(); };
   if (!lst.length) {
     if (manual) UI.toast(d ? 'O Relatório de Igrejas ainda não tem anciães cadastrados.' : `Não achei o Relatório de Igrejas de ${DB.cad.ent.regiao} (nem neste aparelho, nem na nuvem).`, 'info');
     redesenhar(); return;
@@ -1329,7 +1479,8 @@ async function sincronizarAnciaes(manual) {
   if (igual) { if (manual) UI.toast(`Os anciães já estão iguais ao Relatório de Igrejas (${novos.length}).`, 'ok'); redesenhar(); return; }
   const ant = DB.cad.anciaes.slice(), fonteAnt = DB.cad.anciaesFonte;
   const ent = novos.filter(n => !atual.some(x => norm(x) === norm(n))).length, sai = atual.filter(n => !novos.some(x => norm(x) === norm(n))).length;
-  DB.cad.anciaes = novos; DB.cad.anciaesFonte = 'relatorio'; guardar(); redesenhar();
+  // automático (ao abrir): os anciães vêm do Relatório de Igrejas, que já está salvo lá; não conta como alteração por salvar
+  DB.cad.anciaes = novos; DB.cad.anciaesFonte = 'relatorio'; if (manual) guardar(); else gravarLocal(); redesenhar();
   const det = [ent ? `${ent} ${ent === 1 ? 'novo' : 'novos'}` : '', sai ? `${sai} ${sai === 1 ? 'saiu' : 'saíram'}` : ''].filter(Boolean).join(', ');
   UI.toast(`Anciães puxados do Relatório de Igrejas: ${novos.length}${det ? ' (' + det + ')' : ''}.`, { type: 'ok', action: { label: 'Desfazer', icon: 'undo', fn: () => { DB.cad.anciaes = ant; DB.cad.anciaesFonte = fonteAnt; guardar(); desenharTudo(); } } });
 }
@@ -1457,7 +1608,9 @@ function admConstituida(a, trocas) {
   return t;
 }
 function cfConstituido(a, trocas) {
-  const m = DB.cad.cf.membros.slice(), sup = { v: DB.cad.cf.suplente };
+  // o Conselho em exercício na data: na AGO (até 31 de março) é o que assinou o parecer; na AGE, o da ata (vem do cadastro)
+  const base = a.tipo === 'AGO' && limpos(a.cf.parecer).length ? a.cf.parecer : limpos(a.cf.membros).length ? a.cf.membros : DB.cad.cf.membros;
+  const m = limpos(base).slice(), sup = { v: String(a.cf.suplente || DB.cad.cf.suplente || '') };
   (trocas || []).forEach(x => {
     const k = chaveCargo(x.cargo);
     if (k === 'cfs') sup.v = x.nome;
@@ -1754,12 +1907,14 @@ function docTermoPosse(a) {
   return `<section class="folha">${pagina(`<h2 class="cp-tit">TERMO DE POSSE</h2>${h}<p class="tp-d">${esc(e.regiao)}, ${dataExt2(a.data)}.</p>`)}</section>`;
 }
 // o roteiro cabe sempre em uma folha: se passar, reduz tudo por igual (zoom), mantendo a largura
-const ROTEIRO_1FOLHA = `<script>(function(){function f(){var s=document.querySelector('.folha.roteiro .rt-in');if(!s)return;s.style.zoom='';s.style.width='168mm';
-var p=document.createElement('div');p.style.cssText='height:263mm;width:1px';s.parentNode.appendChild(p);var ah=p.offsetHeight;p.remove();var h=s.offsetHeight;
-if(h>ah){var k=Math.max(.55,ah/h*.995);s.style.zoom=k;s.style.width=(168/k)+'mm';}}
+const ROTEIRO_1FOLHA = `<script>(function(){function f(){var s=document.querySelector('.folha.roteiro .rt-in');if(!s)return;
+var p=document.createElement('div');p.style.cssText='height:283mm;width:1px';s.parentNode.appendChild(p);var ah=p.getBoundingClientRect().height;p.remove();
+function cabe(k){s.style.zoom=k;s.style.width=(198/k)+'mm';return s.getBoundingClientRect().height<=ah;}
+if(cabe(1))return;var lo=.5,hi=1;for(var n=0;n<14;n++){var m=(lo+hi)/2;if(cabe(m))lo=m;else hi=m;}cabe(lo);}
 f();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);addEventListener('load',f);addEventListener('beforeprint',f);})()<\/script>`;
 function documentoHTML(a) {
   a = a || ATA(); if (!a) return '<p>Nenhuma ata aberta.</p>';
+  sincComp(a);
   if (ehReuniao(a)) return documentoReuniaoHTML(a);
   let corpo = docEdital(a);
   if (a.opc.roteiro) corpo += docRoteiro(a);
@@ -1774,6 +1929,8 @@ function documentoHTML(a) {
 ${fontesCSS()}
 @page{size:A4 portrait;margin:16mm 18mm 16mm 24mm}
 @page cont{size:A4 portrait;margin:7mm 14mm 10mm 18mm}
+@page roteiro{size:A4 portrait;margin:6mm}
+.folha.roteiro{page:roteiro}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{font-family:'RobotoLista',Arial,sans-serif;color:#111;font-size:11pt;line-height:1.38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1803,7 +1960,7 @@ table.pg > thead > tr > td,table.pg > tbody > tr > td{padding:0;vertical-align:t
 .as .ln{border-top:.8pt solid #222;margin:0 4mm 1.2mm;height:0}
 .as .an{font-size:10.5pt}
 .as .ac{font-size:10pt}
-.rt-in{width:168mm}
+.rt-in{width:198mm}
 .rt-cab{text-align:center;font-family:'Times New Roman',serif;font-weight:700;border:.8pt solid #333;padding:1.2mm;margin-bottom:3mm;font-size:11pt;line-height:1.45}
 .rt{width:100%;border-collapse:collapse;font-family:'Times New Roman',serif;font-size:10.5pt;line-height:1.22}
 .rt th{width:24mm;border:.8pt solid #333;text-align:center;vertical-align:middle;padding:1.5mm;font-size:10.5pt}
@@ -1935,6 +2092,7 @@ function esperarFontes(doc, ms) {
 function abrirDoc(imprimir) {
   const a = ATA();
   if (!a) { UI.toast('Abra ou crie uma ata primeiro.', 'info'); return; }
+  sincComp(a);
   const erros = conferir(a).filter(c => c.nivel === 'er');
   const seguir = () => {
     const w = window.open('', imprimir ? '_blank' : 'previaAta');
@@ -1959,6 +2117,7 @@ function comBarraPrevia(html, a) {
   body{padding:0 0 28px}
   .folha{width:210mm;min-height:297mm;margin:0 auto 18px;background:#fff;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:16mm 18mm 16mm 24mm;zoom:var(--z,1);position:relative}
   .folha.cont{padding:7mm 14mm 10mm 18mm}
+  .folha.roteiro{padding:6mm}
   .folha.rl{padding:10mm 16mm 18mm 20mm}
   .rod-r{display:none}
   .rod-tela{display:block!important;position:absolute;left:0;right:0;bottom:7mm}
@@ -2006,6 +2165,6 @@ window.__aoEntrar = function () {
   if (ab === 'reu') { GRUPO = 'reu'; SEL = SELS.reu; }
   const est = document.getElementById('estado');
   if (est) { est.addEventListener('click', cliqueEstado); est.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cliqueEstado(); } }); }
-  mudarAba(ab); mostrarEstado(); carregarNuvem(false).then(() => sincronizarAnciaes(false));
+  mudarAba(ab); mostrarEstado(); carregarNuvem(false).then(() => { NUVEM_PRONTA = true; return sincronizarAnciaes(false); });
 };
 if (window.__SESSAO || window.__SESSAO_PREVIA) window.__aoEntrar(window.__SESSAO || window.__SESSAO_PREVIA); // com login válido no aparelho, abre sem esperar o servidor
