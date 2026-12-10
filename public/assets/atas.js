@@ -1181,13 +1181,14 @@ function blocoPessoas(a) {
 function blocoDoc(a) {
   const O = a.opc;
   const ck = (k, rot) => `<label class="ck"><input type="checkbox" data-b="a:opc.${k}" data-r="ed"${O[k] ? ' checked' : ''}>${rot}</label>`;
-  return bloco('print', 'O que vai no PDF', 'Edital e ata sempre vão', `<div class="grid g2">
+  return bloco('print', 'O que vai no documento', 'PDF ou Word · edital e ata sempre vão', `<div class="grid g2">
     ${ck('roteiro', 'Roteiro da assembleia (para o púlpito)')}
     ${ck('composicao', 'Composição da administração e colaboradores')}
     ${ck('conclusao', 'Conclusão e página de assinaturas')}
     ${ck('termoPosse', 'Termo de posse (assinado pelos empossados)')}
     <div class="ck" style="gap:10px">Lista de presença: <input inputmode="numeric" data-b="a:opc.presenca" data-t="int" value="${O.presenca ?? 0}" style="width:70px"> folhas</div>
-  </div>${temAcao(a, 'relatorio') ? '<div class="dica" style="margin:12px 0 0">Com “Relatório e balanço” na ordem do dia, vão também a capa, o relatório, a demonstração do resultado, o balanço e o parecer do Conselho Fiscal.</div>' : ''}`);
+  </div>${temAcao(a, 'relatorio') ? '<div class="dica" style="margin:12px 0 0">Com “Relatório e balanço” na ordem do dia, vão também a capa, o relatório, a demonstração do resultado, o balanço e o parecer do Conselho Fiscal.</div>' : ''}
+  <div class="linha-b"><button type="button" class="mais" onclick="gerarPDF()">${ICO('print')}Gerar PDF</button><button type="button" class="mais" onclick="baixarWord()">${ICO('file')}Baixar em Word (.docx)</button></div>`);
 }
 let TEXTO_ABERTO = false;
 function blocoTexto(a) {
@@ -1890,12 +1891,15 @@ function docPresenca(a) {
     <div class="pr-as">${assin(cargo(a, 'presidente'), 'Presidente')}${assin(cargo(a, 'secretario'), 'Secretário')}</div></section>`;
 }
 // Termo de posse (slides "Processos AGO"): vale do dia 1º de abril a 31 de março, não da data da AGO
+/* Termo de posse: assinam Presidente e vices, Secretário e vices, Tesoureiro e vices,
+   membros e suplente do Conselho Fiscal. Auxiliares da Administração não assinam. */
 function docTermoPosse(a) {
   const grupos = [];
   const p = partesData(a.data);
-  if (temAcao(a, 'trienio') && p) grupos.push({ t: 'Administração – triênio', ini: `${p.y}-04-01`, fim: `${p.y + 3}-03-31`, l: CARGOS_ESTATUTO.filter(([k]) => a.comp.cargos[k]).map(([k]) => [CARGO_EXT[k], a.comp.cargos[k]]).concat(a.comp.auxiliares.map(n => ['Auxiliar da Administração', n])) });
+  if (temAcao(a, 'trienio') && p) grupos.push({ t: 'Administração – triênio', ini: `${p.y}-04-01`, fim: `${p.y + 3}-03-31`, l: CARGOS_ESTATUTO.filter(([k]) => a.comp.cargos[k]).map(([k]) => [CARGO_EXT[k], a.comp.cargos[k]]) });
   a.ordem.filter(o => o.acao === 'posse' && o.posse).forEach(o => {
-    const its = o.posse.itens.filter(x => x.nome);
+    // assinam o termo só os cargos do estatuto (presidência, secretaria, tesouraria) e o Conselho Fiscal; auxiliares não
+    const its = o.posse.itens.filter(x => x.nome && chaveCargo(x.cargo));
     const fa = o.posse.fimAno || a.comp.fim;
     if (its.length) grupos.push({ t: 'Preenchimento de cargo vago', ini: a.data, fim: fa ? `${fa}-03-31` : '', l: its.map(x => [cargoTexto(x.cargo), x.nome]) });
   });
@@ -2132,11 +2136,35 @@ function comBarraPrevia(html, a) {
 </style><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Inter:wght@500;600&display=swap" rel="stylesheet">`;
   const bar = `<div class="pv-bar"><b>Pré-visualização · ${esc(a.tipo)} ${a.data ? dataBR(a.data) : ''}</b><small>Montada às ${p2(d.getHours())}:${p2(d.getMinutes())} · a quebra exata das páginas aparece no PDF</small>
 <button type="button" onclick="if(window.opener&&!window.opener.closed){window.opener.abrirPrevia()}else{alert('Abra a página de Atas para atualizar.')}">Atualizar</button>
+<button type="button" onclick="if(window.opener&&!window.opener.closed){window.opener.baixarWord()}else{alert('Abra a página de Atas para baixar em Word.')}">Word (.docx)</button>
 <button type="button" class="pri" onclick="window.print()">Imprimir / PDF</button></div>`;
   const z = `<script>function z(){document.documentElement.style.setProperty('--z',Math.min(1,(innerWidth-20)/794))}z();addEventListener('resize',z)<\/script>`;
   return html.replace('</style></head><body>', '</style>' + css + '</head><body>' + bar).replace(/<\/body><\/html>\s*$/, z + '</body></html>');
 }
 function gerarPDF() { abrirDoc(true); }
+/* Word (.docx): o mesmo documento do PDF, montado neste aparelho (assets/atas-docx.js) */
+let GERANDO_WORD = false;
+async function baixarWord() {
+  const a = ATA();
+  if (!a) { UI.toast('Abra ou crie uma ata primeiro.', 'info'); return; }
+  if (!window.gerarDocxDeHTML) { UI.toast('O gerador do Word ainda não carregou. Recarregue a página.', 'error'); return; }
+  if (GERANDO_WORD) return;
+  sincComp(a);
+  const erros = conferir(a).filter(c => c.nivel === 'er');
+  if (erros.length && !(await UI.confirm('Baixar em Word mesmo assim?', 'A conferência encontrou: ' + erros.map(e => e.txt).join('; ') + '.', { ok: 'Baixar assim mesmo' }))) return;
+  GERANDO_WORD = true;
+  UI.toast('Montando o arquivo do Word…', 'info');
+  try {
+    const nome = `${a.tipo}${a.data ? ' ' + dataHif(a.data) : ''} - ${DB.cad.ent.regiao || 'Ata'}.docx`.replace(/[\\/:*?"<>|]+/g, '-');
+    const blob = await window.gerarDocxDeHTML(comBarraPrevia(documentoHTML(a), a), nome);
+    const url = URL.createObjectURL(blob), l = document.createElement('a');
+    l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    UI.toast(`Word baixado: ${nome}`, 'ok');
+  } catch (e) {
+    console.error(e); UI.toast('Não consegui montar o Word: ' + (e && e.message || e), 'error');
+  } finally { GERANDO_WORD = false; }
+}
 window.__documentoHTML = documentoHTML;
 
 /* ---------- atalhos: Ctrl+S salva na nuvem, Ctrl+P gera o PDF (como nas listas) ---------- */

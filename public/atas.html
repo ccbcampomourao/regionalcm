@@ -404,6 +404,8 @@ label small{font-weight:500;text-transform:none;letter-spacing:0;color:#a39a85}
       <button type="button" id="btnNuvemSalvar" onclick="salvarNuvem()"><svg class="ic"><use href="/assets/icons.svg#i-cloud-up"></use></svg>Salvar na nuvem</button>
       <button type="button" onclick="carregarNuvem(true)"><svg class="ic"><use href="/assets/icons.svg#i-cloud-down"></use></svg>Carregar da nuvem</button>
       <hr>
+      <button type="button" onclick="baixarWord()"><svg class="ic"><use href="/assets/icons.svg#i-file"></use></svg>Baixar em Word (.docx)</button>
+      <hr>
       <button type="button" onclick="baixarBackup()"><svg class="ic"><use href="/assets/icons.svg#i-download"></use></svg>Baixar backup (.json)</button>
       <button type="button" onclick="document.getElementById('arqBackup').click()"><svg class="ic"><use href="/assets/icons.svg#i-upload"></use></svg>Abrir backup (.json)</button>
     </div>
@@ -450,6 +452,7 @@ label small{font-weight:500;text-transform:none;letter-spacing:0;color:#a39a85}
 <script src="/assets/presenca.js"></script>
 <script src="/assets/atas-reuniao.js"></script>
 <script src="/assets/atas.js"></script>
+<script src="/assets/atas-docx.js"></script>
 <script src="/assets/appbar.js"></script>
 <script>
 AppBar.montar([

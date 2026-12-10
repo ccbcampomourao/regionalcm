@@ -423,9 +423,10 @@ function blocoAssuntos(a) {
     ${sug.length ? `<div class="sub-t">Assuntos comuns</div><div class="acao">${sug.map(t => `<button type="button" onclick="addAssunto('${t}')">${ICO('plus')}${t}</button>`).join('')}</div>` : ''}`, `<em>${a.assuntos.length} ${a.assuntos.length === 1 ? 'assunto' : 'assuntos'}</em>`)}</div>`;
 }
 function blocoDocReuniao(a) {
-  return bloco('print', 'O que vai no PDF', 'A ata sempre vai', `<div class="grid g2">
+  return bloco('print', 'O que vai no documento', 'PDF ou Word · a ata sempre vai', `<div class="grid g2">
     <div class="ck" style="gap:10px">Lista de assinaturas (nome, localidade e cargo): <input inputmode="numeric" data-b="a:opc.presenca" data-t="int" value="${a.opc.presenca ?? 0}" style="width:70px"> folhas</div>
-  </div><div class="dica" style="margin:12px 0 0">A relação de presentes do SIGA continua sendo anexada à parte. A lista daqui é para quem não registrou presença pelo cartão.</div>`);
+  </div><div class="dica" style="margin:12px 0 0">A relação de presentes do SIGA continua sendo anexada à parte. A lista daqui é para quem não registrou presença pelo cartão.</div>
+  <div class="linha-b"><button type="button" class="mais" onclick="gerarPDF()">${ICO('print')}Gerar PDF</button><button type="button" class="mais" onclick="baixarWord()">${ICO('file')}Baixar em Word (.docx)</button></div>`);
 }
 function desenharReuniao(a) {
   return blocoReuniao(a) + blocoAbertura(a) + blocoAssuntos(a) + blocoPessoas(a) + blocoDocReuniao(a) + blocoTexto(a);
