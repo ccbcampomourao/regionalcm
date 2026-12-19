@@ -50,6 +50,37 @@
     // não confunde com "(depois da RMA)" nem com RML/RLM
     return /^\W*(RMA|RLA)\b/i.test(x) || /reuni[aã]o\s+(ministerial|local)\s+administrativa/i.test(x);
   }
+  // RLA (antes RMA) e RLM (antes RML): as reuniões que abrem e fecham cada período da lista de Campo Mourão
+  var RE_RL = {
+    A: [/^\W*(RLA|RMA)\b/i, /reuni[aã]o\s+(local\s+administrativa|ministerial\s+administrativa|mensal\s+do\s+minist[eé]rio\s+e\s+administra)/i],
+    M: [/^\W*(RLM|RML)\b/i, /reuni[aã]o\s+(local\s+ministerial|do\s+minist[eé]rio\s+local)/i]
+  };
+  function tipoRL(e) { var x = String(e.x || ''); return RE_RL.A.some(function (r) { return r.test(x); }) ? 'RLA' : RE_RL.M.some(function (r) { return r.test(x); }) ? 'RLM' : ''; }
+  // Campo Mourão (botão com data-modo="rl"): a lista vai de depois da RLA e da RLM do 1º mês do período
+  // até a semana da RLA e da RLM do mês seguinte ao período (inclusive)
+  function modoRL() { var b = document.getElementById('btnPuxarCal'); return !!(b && b.getAttribute('data-modo') === 'rl'); }
+  function sabadoDa(iso) { var p = iso.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]); d.setDate(d.getDate() + (6 - d.getDay())); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+  var chaveHora = function (s) { return s.data + ' ' + (hora(s.e.h) || '00:00'); };
+  // primeira RLA e primeira RLM de uma lista de serviços já em ordem
+  function primeiras(lst) { var vis = {}, out = []; lst.forEach(function (s) { var t = tipoRL(s.e); if (t && !vis[t]) { vis[t] = 1; out.push(s); } }); return out; }
+  function planejarRL(cals, ate) {
+    var per = periodo();
+    if (!per) return { erro: 'Escolha o período da lista antes de puxar do calendário.' };
+    var todos = servicos(cals);
+    var y = +per.ini.slice(0, 4), m = +per.ini.slice(5, 7), fimMes1 = y + '-' + p2(m) + '-' + p2(new Date(y, m, 0).getDate());
+    // abertura: RLA e RLM do 1º mês; a lista começa depois da última delas
+    var abre = primeiras(todos.filter(function (s) { return s.data >= per.ini && s.data <= fimMes1; }));
+    var depoisDe = abre.length ? abre.reduce(function (a, b) { return chaveHora(b) > chaveHora(a) ? b : a; }) : null;
+    // fechamento: a RLA e a RLM seguintes ao período (no máximo 45 dias depois do fim dele)
+    var lim = (function () { var p = per.fim.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2] + 45); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); })();
+    var fecha = primeiras(todos.filter(function (s) { return s.data > per.fim && s.data <= lim; }));
+    var ultFecha = fecha.length ? fecha.reduce(function (a, b) { return b.data > a.data ? b : a; }) : null;
+    var fim = ultFecha ? sabadoDa(ultFecha.data) : (ate || null);
+    var itens = fim ? todos.filter(function (s) { return (depoisDe ? chaveHora(s) > chaveHora(depoisDe) : s.data >= per.ini) && s.data <= fim; }) : [];
+    // falta uma das duas no fim (ex.: RLM ainda não lançada): avisa, mas puxa
+    var faltaFecha = ultFecha ? ['RLA', 'RLM'].filter(function (t) { return !fecha.some(function (s) { return tipoRL(s.e) === t; }); }) : [];
+    return { rl: true, ini: depoisDe ? depoisDe.data : per.ini, abre: abre, depoisDe: depoisDe, fimPer: per.fim, fim: fim, fecha: fecha, rma: ultFecha, faltaFecha: faltaFecha, itens: itens };
+  }
   function secaoDestino(t) { return t === 'mocidade' ? 'reuniao_mocidade' : t === 'ensaio' ? 'ensaio_regional' : 'reuniaodiversa'; }
   function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); }
 
@@ -91,6 +122,7 @@
   // pela RMA do próprio período. ate: limite usado quando essa RMA ainda não foi lançada.
   function planejar(cals, ate) {
     if (!Array.isArray(cals)) cals = [cals];
+    if (modoRL()) return planejarRL(cals, ate);
     var per = periodo();
     if (!per) return { erro: 'Escolha o período da lista antes de puxar do calendário.' };
     var ini = per.ini;
@@ -186,9 +218,9 @@
       var falta = anos.filter(function (a) { return !cals.some(function (c) { return anoDe(c) === a; }); });
       var ate = plano.fimPer;
       var r = await UI.dialog({ title: 'Puxar do calendário', icon: 'info',
-        body: '<p class="ui-modal__p">Não encontrei a RMA/RLA seguinte ao período (depois de <b>' + br(plano.fimPer) + '</b>), que é onde a lista termina.</p>' +
+        body: '<p class="ui-modal__p">Não encontrei a ' + (plano.rl ? 'RLA/RLM' : 'RMA/RLA') + ' seguinte ao período (depois de <b>' + br(plano.fimPer) + '</b>), que é onde a lista termina.</p>' +
           (falta.length ? '<p class="ui-modal__p">Não achei o calendário de <b>' + falta.join(' e ') + '</b> neste computador nem na nuvem. Se ela cai em ' + falta.join('/') + ', monte e salve na nuvem o calendário desse ano e tente de novo.</p>'
-                        : '<p class="ui-modal__p">Lance a RMA/RLA no calendário anual (com “RMA” ou “RLA” no começo da descrição) e tente de novo.</p>') +
+                        : '<p class="ui-modal__p">Lance a ' + (plano.rl ? 'RLA e a RLM' : 'RMA/RLA') + ' no calendário anual (com “' + (plano.rl ? 'RLA” ou “RLM' : 'RMA” ou “RLA') + '” no começo da descrição) e tente de novo.</p>') +
           '<p class="ui-modal__p" style="color:#7a7466">Se preferir, posso puxar agora até o fim do período (<b>' + br(ate) + '</b>) e, quando ela estiver lançada, é só puxar de novo.</p>',
         actions: [{ label: 'Cancelar', value: false }, { label: 'Puxar até ' + br(ate), value: true, primary: true }] });
       if (r !== true) return;
@@ -210,8 +242,14 @@
     novos.forEach(function (n) { cont[n.tipo]++; });
     var resumo = Object.keys(cont).filter(function (k) { return cont[k]; })
       .map(function (k) { return '<li><b>' + cont[k] + '</b> em ' + rotulo[k] + '</li>'; }).join('');
+    var quais = function (l) { return l.map(function (s) { return tipoRL(s.e) + ' de ' + br(s.data).slice(0, 5); }).join(' e '); };
+    var intervalo = plano.rl
+      ? (plano.depoisDe ? 'depois da <b>' + quais(plano.abre) + '</b>' : 'de <b>' + br(plano.ini) + '</b> <span style="color:#7a7466">(não achei RLA/RLM no 1º mês)</span>') +
+        ' até ' + (plano.rma ? 'a semana da <b>' + quais(plano.fecha) + '</b> (até sábado, <b>' + br(plano.fim).slice(0, 5) + '</b>)' : '<b>' + br(plano.fim) + '</b>') +
+        (plano.faltaFecha && plano.faltaFecha.length ? ' <span style="color:#a0522d">— a ' + plano.faltaFecha.join(' e a ') + ' do período seguinte ainda não está no calendário</span>' : '')
+      : 'de <b>' + br(plano.ini) + '</b> até ' + (plano.rma ? 'a ' + (/^\W*RLA/i.test(plano.rma.e.x) ? 'RLA' : 'RMA') + ' de ' : '') + '<b>' + br(plano.fim) + '</b>';
     var corpo =
-      '<p class="ui-modal__p">' + (origens.length > 1 ? 'Dos calendários ' : 'Do calendário ') + '<b>' + esc(origem) + '</b>, de <b>' + br(plano.ini) + '</b> até ' + (plano.rma ? 'a ' + (/^\W*RLA/i.test(plano.rma.e.x) ? 'RLA' : 'RMA') + ' de ' : '') + '<b>' + br(plano.fim) + '</b>:</p>' +
+      '<p class="ui-modal__p">' + (origens.length > 1 ? 'Dos calendários ' : 'Do calendário ') + '<b>' + esc(origem) + '</b>, ' + intervalo + ':</p>' +
       (novos.length ? '<ul style="margin:8px 0 4px 18px;padding:0;line-height:1.7">' + resumo + '</ul>' : '<p class="ui-modal__p"><b>Nada novo para acrescentar.</b></p>') +
       (repetidos ? '<p class="ui-modal__p" style="color:#7a7466">' + repetidos + ' serviço(s) já estavam na lista e ficam como estão.</p>' : '') + tabela +
       '<p class="ui-modal__p" style="color:#7a7466">Só acrescenta: nada do que já está na lista é apagado ou alterado.</p>';
@@ -256,7 +294,8 @@
     var nLocal = local ? Object.keys(local.dias || {}).reduce(function (a, k) { return a + (local.dias[k] || []).length; }, 0) : 0;
     var r = await UI.dialog({
       title: 'Puxar do calendário anual', icon: 'calendar',
-      subtitle: 'Acrescenta Reuniões Diversas, Mocidade e Ensaio Regional do início do período até a RMA/RLA do período seguinte (ex.: lista do fim do ano vai até a de janeiro).',
+      subtitle: modoRL() ? 'Acrescenta Reuniões Diversas, Mocidade e Ensaio Regional de depois da RLA e RLM do 1º mês do período até a semana da RLA e RLM do período seguinte (ex.: JAN/FEV/MAR vai de depois das de janeiro até a semana das de abril).'
+                         : 'Acrescenta Reuniões Diversas, Mocidade e Ensaio Regional do início do período até a RMA/RLA do período seguinte (ex.: lista do fim do ano vai até a de janeiro).',
       body: '<p class="ui-modal__p">De onde vem o calendário?</p>',
       actions: [
         { label: 'Cancelar', value: null },
@@ -271,5 +310,5 @@
     }
   }
 
-  window.CalPonte = { puxar: puxar, _planejar: planejar, _entrada: entrada, _hora: hora };
+  window.CalPonte = { puxar: puxar, _planejar: planejar, _tipoRL: tipoRL, _entrada: entrada, _hora: hora };
 })();
