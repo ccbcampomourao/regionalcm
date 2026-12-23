@@ -27,7 +27,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const limpos = v => (Array.isArray(v) ? v : []).map(x => String(x || '').trim()).filter(Boolean);
 const LETRAS = 'abcdefghijklmnopqrstuvwxyz';
-const NOME_TIPO = { AGO: 'Assembleia Geral Ordinária', AGE: 'Assembleia Geral Extraordinária', RLA: 'Reunião Local Administrativa Trimestral', RLM: 'Reunião Local Ministerial Trimestral' };
+const NOME_TIPO = { AGO: 'Assembleia Geral Ordinária', AGE: 'Assembleia Geral Extraordinária', RLA: 'Reunião Local Administrativa Trimestral', RLM: 'Reunião Local Ministerial Trimestral', RRP: 'Reunião Regional Prévia' };
 
 /* ---------- números e datas ---------- */
 function parseBR(t) {
@@ -253,7 +253,7 @@ let SEL = null;           // id da ata aberta
 let ABA = 'atas';
 // Assembleias (AGO/AGE) e Reuniões (RLA/RLM) ficam em abas separadas; cada aba lembra a ata aberta
 let GRUPO = 'ass';
-const GRUPOS = { ass: { tipos: ['AGO', 'AGE'], nome: 'Assembleias', um: 'assembleia' }, reu: { tipos: ['RLA', 'RLM'], nome: 'Reuniões', um: 'reunião' } };
+const GRUPOS = { ass: { tipos: ['AGO', 'AGE'], nome: 'Assembleias', um: 'assembleia' }, reu: { tipos: ['RLA', 'RLM', 'RRP'], nome: 'Reuniões', um: 'reunião' } };
 const grupoDe = a => a && TIPOS_REUNIAO.includes(a.tipo || a) ? 'reu' : 'ass';
 const doGrupo = (g = GRUPO) => DB.atas.filter(a => grupoDe(a) === g);
 let SELS = { ass: null, reu: null };
@@ -512,6 +512,7 @@ function abrirBackup(ev) {
 function togMenu(ev, id) { ev.stopPropagation(); const m = document.getElementById(id); const ab = m.classList.contains('open'); document.querySelectorAll('.menu.open').forEach(x => x.classList.remove('open')); if (!ab) m.classList.add('open'); }
 document.addEventListener('click', e => { document.querySelectorAll('.menu.open').forEach(m => { if (!m.contains(e.target) || e.target.closest('.menu-box button')) m.classList.remove('open'); }); });
 function mudarAba(a) {
+  if (a === 'reu' && ABA === 'atas' && GRUPO === 'reu' && SEL && document.getElementById('ed').childElementCount) { abrirQuadro(); return; }   // já estava em Reuniões: volta ao quadro do ano
   if (a === 'ass' || a === 'reu') {
     if (ABA === 'atas' && GRUPO !== a) SELS[GRUPO] = SEL;
     GRUPO = a; a = 'atas';
@@ -525,6 +526,7 @@ function mudarAba(a) {
   document.querySelectorAll('[data-grupo]').forEach(b => { b.hidden = b.dataset.grupo !== GRUPO; });
   document.getElementById('abaAtas').hidden = a !== 'atas';
   document.getElementById('abaCad').hidden = a !== 'cad';
+  document.body.classList.toggle('g-reu', vis === 'reu');
   try { localStorage.setItem('ccb_atas_aba', vis); localStorage.setItem('ccb_atas_sels', JSON.stringify(SELS)); } catch (e) {}
   if (a === 'atas') { desenharLista(); desenharEditor(); } else desenharCad();
   if (window.AppBar) AppBar.atualizar();
@@ -596,6 +598,7 @@ function renomearPessoa(antigo, novo) {
     if (a.cf) { ['parecer', 'membros'].forEach(x => { if (Array.isArray(a.cf[x])) a.cf[x] = a.cf[x].map(troca); }); a.cf.leitor = troca(a.cf.leitor); a.cf.suplente = troca(a.cf.suplente); }
     (a.ordem || []).forEach(o => { if (o.posse) o.posse.itens.forEach(p => { p.nome = troca(p.nome); p.anterior = troca(p.anterior); }); });
     (a.assuntos || []).forEach(s => { if (s.tes) s.tes.quem = troca(s.tes.quem); });
+    (a.areas || []).forEach(s => { s.quem = troca(s.quem); });
     if (a.lavraNome) a.lavraNome = troca(a.lavraNome);
   });
 }
@@ -808,10 +811,11 @@ function duplicarAta() {
 }
 function excluirAta() {
   const a = ATA(); if (!a) return;
-  const i = DB.atas.indexOf(a); DB.atas.splice(i, 1); SEL = maisRecente(); guardar(); desenharTudo();
+  const i = DB.atas.indexOf(a); DB.atas.splice(i, 1); SEL = maisRecente(); if (ehReuniao(a)) QUADRO = true; guardar(); desenharTudo();
   UI.toast(`${a.tipo} de ${dataBR(a.data)} excluída.`, { action: { label: 'Desfazer', icon: 'undo', fn: () => { DB.atas.splice(i, 0, a); SEL = a.id; guardar(); desenharTudo(); } } });
 }
 function abrirAta(id) {
+  QUADRO = false; AREA_AB = null;
   const a = DB.atas.find(x => x.id === id);
   if (a && grupoDe(a) !== GRUPO) { SELS[grupoDe(a)] = id; mudarAba(grupoDe(a)); return; }
   SEL = id; SELS[GRUPO] = id; try { localStorage.setItem('ccb_atas_sels', JSON.stringify(SELS)); } catch (e) {} try { localStorage.setItem('ccb_atas_sel', id); } catch (e) {} desenharLista(); desenharEditor(); }
@@ -1210,7 +1214,7 @@ async function copiarTexto() {
   const a = ATA(); if (!a) return;
   sincComp(a);
   const d = document.createElement('div'); d.innerHTML = tituloAta(a);
-  const txt = d.textContent + '\n\n' + (a.textoManual != null ? String(a.textoManual).replace(/\s*\n+\s*/g, ' ').trim() : textoAtaPlano(a));
+  const txt = d.textContent + '\n\n' + (ehM2(a) ? 'Deus seja louvado. Amém.\n\n' : '') + (a.textoManual != null && !ehM2(a) ? String(a.textoManual).replace(/\s*\n+\s*/g, ' ').trim() : textoAtaPlano(a));
   try { await navigator.clipboard.writeText(txt); UI.toast('Texto da ata copiado.', 'ok'); }
   catch (e) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); UI.toast('Texto da ata copiado.', 'ok'); } catch (x) { UI.toast('Não foi possível copiar.', 'error'); } t.remove(); }
 }
@@ -1224,6 +1228,9 @@ async function textoAuto() {
 function desenharEditor() {
   const el = document.getElementById('ed'); if (!el) return;
   atualizarDatalists();
+  const noQuadro = GRUPO === 'reu' && (QUADRO || !ATA());
+  document.body.classList.toggle('quadro', noQuadro);
+  if (noQuadro) { const y = window.scrollY, f = lerFoco(el); el.innerHTML = quadroHTML(); window.scrollTo(0, y); voltarFoco(el, f); montarIndice(); return; }
   const a = ATA();
   if (!a) {
     const reu = GRUPO === 'reu', n = doGrupo().length;
@@ -1237,7 +1244,7 @@ function desenharEditor() {
   }
   sincComp(a);
   const y = window.scrollY;
-  let h = selMovel() + `<div class="heroi" id="heroi">${heroiHTML(a)}</div>`;
+  let h = ehReuniao(a) ? '' : selMovel() + `<div class="heroi" id="heroi">${heroiHTML(a)}</div>`;
   if (ehReuniao(a)) h += desenharReuniao(a);
   else {
     h += blocoDados(a) + blocoEdital(a);
@@ -1247,7 +1254,7 @@ function desenharEditor() {
   }
   const foco = lerFoco(el);
   el.innerHTML = h;
-  document.querySelectorAll('#ed .od textarea').forEach(crescer);
+  document.querySelectorAll('#ed .od textarea').forEach(crescer); m2Crescer();
   window.scrollTo(0, y);
   voltarFoco(el, foco);
   montarIndice();
@@ -1280,13 +1287,13 @@ function montarIndice() {
 }
 function irBloco(id) {
   const el = document.getElementById(id); if (!el) return;
-  const topo = (document.querySelector('.topo') || {}).offsetHeight || 0;
+  const topo = (document.querySelector('.vt') || document.querySelector('.topo') || {}).offsetHeight || 0;
   window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - topo - 12, behavior: 'smooth' });
   el.classList.remove('pisca'); void el.offsetWidth; el.classList.add('pisca');
 }
 function marcarIndice() {
   const nav = document.getElementById(ABA === 'atas' ? 'indAtas' : 'indCad'); if (!nav) return;
-  const lim = ((document.querySelector('.topo') || {}).offsetHeight || 0) + 40;
+  const lim = ((document.querySelector('.vt') || document.querySelector('.topo') || {}).offsetHeight || 0) + 40;
   let atual = null;
   nav.querySelectorAll('[data-ir]').forEach(b => { const s = document.getElementById(b.dataset.ir); if (s && s.getBoundingClientRect().top <= lim) atual = b.dataset.ir; });
   if (!atual) { const p = nav.querySelector('[data-ir]'); atual = p && p.dataset.ir; }
@@ -1624,6 +1631,7 @@ function cfConstituido(a, trocas) {
 }
 
 function textoAtaHTML(a) {
+  if (ehM2(a)) return m2TextoHTML(a);
   if (a.textoManual != null) return esc(String(a.textoManual).replace(/\s*\n+\s*/g, ' ').trim());
   if (ehReuniao(a)) return textoReuniaoHTML(a);
   const e = DB.cad.ent, L = localAta(a), c = DB.cad, nTipo = NOME_TIPO[a.tipo];
@@ -1702,6 +1710,7 @@ function itemAta(a, o, i) {
 }
 function textoParecer(a) { return DB.cad.textos.parecer.replace(/\{exercicio\}/g, a.exercicio || '____').replace(/\{regiao\}/g, DB.cad.ent.regiao); }
 function textoAtaPlano(a) {
+  if (ehM2(a)) return m2Paragrafos(a).join('\n\n');
   const d = document.createElement('div'); const ant = a.textoManual; a.textoManual = null;
   d.innerHTML = textoAtaHTML(a); a.textoManual = ant;
   return d.textContent.replace(/\s+/g, ' ').trim();
@@ -2095,9 +2104,9 @@ function esperarFontes(doc, ms) {
 }
 function abrirDoc(imprimir) {
   const a = ATA();
-  if (!a) { UI.toast('Abra ou crie uma ata primeiro.', 'info'); return; }
+  if (!a || document.body.classList.contains('quadro') || ABA === 'cad') { UI.toast('Abra ou crie uma ata primeiro.', 'info'); return; }
   sincComp(a);
-  const erros = conferir(a).filter(c => c.nivel === 'er');
+  const erros = ehM2(a) && DOC_Q !== 'ata' ? [] : conferir(a).filter(c => c.nivel === 'er');
   const seguir = () => {
     const w = window.open('', imprimir ? '_blank' : 'previaAta');
     if (!w) { UI.toast('O navegador bloqueou a janela nova. Permita pop-ups para este site.', 'error'); return; }
@@ -2123,17 +2132,19 @@ function comBarraPrevia(html, a) {
   .folha.cont{padding:7mm 14mm 10mm 18mm}
   .folha.roteiro{padding:6mm}
   .folha.rl{padding:10mm 16mm 18mm 20mm}
+  .folha.m2{padding:9mm 10mm 32mm}
+  .rod-tela.rod-m{left:10mm;right:10mm}
   .rod-r{display:none}
   .rod-tela{display:block!important;position:absolute;left:0;right:0;bottom:7mm}
   .pv-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:10px 16px;margin-bottom:18px;background:linear-gradient(180deg,#2c3f5c,#1b2a41);color:#fdfbf6;font:600 14px Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-  .pv-bar b{flex:1 1 auto;font-family:Fraunces,Georgia,serif;font-size:17px;min-width:0}
+  .pv-bar b{flex:1 1 auto;font-family:Marcellus,Georgia,serif;font-weight:400;font-size:19px;min-width:0}
   .pv-bar small{opacity:.75;font-weight:500;font-size:12.5px}
   .pv-bar button{cursor:pointer;font:600 14px Inter,Arial,sans-serif;padding:8px 14px;border-radius:9px;border:1.5px solid rgba(255,255,255,.35);background:transparent;color:#fdfbf6}
   .pv-bar button.pri{background:#fdfbf6;color:#1b2a41;border-color:#fdfbf6}
   @media (max-width:560px){.pv-bar{padding:8px 10px;gap:8px}.pv-bar small{display:none}.pv-bar b{font-size:15px;flex-basis:100%}.pv-bar button{flex:1;padding:8px 10px}}
 }
 @media print{.pv-bar{display:none!important}}
-</style><link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Inter:wght@500;600&display=swap" rel="stylesheet">`;
+</style><link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Inter:wght@500;600&display=swap" rel="stylesheet">`;
   const bar = `<div class="pv-bar"><b>Pré-visualização · ${esc(a.tipo)} ${a.data ? dataBR(a.data) : ''}</b><small>Montada às ${p2(d.getHours())}:${p2(d.getMinutes())} · a quebra exata das páginas aparece no PDF</small>
 <button type="button" onclick="if(window.opener&&!window.opener.closed){window.opener.abrirPrevia()}else{alert('Abra a página de Atas para atualizar.')}">Atualizar</button>
 <button type="button" onclick="if(window.opener&&!window.opener.closed){window.opener.baixarWord()}else{alert('Abra a página de Atas para baixar em Word.')}">Word (.docx)</button>
@@ -2141,21 +2152,21 @@ function comBarraPrevia(html, a) {
   const z = `<script>function z(){document.documentElement.style.setProperty('--z',Math.min(1,(innerWidth-20)/794))}z();addEventListener('resize',z)<\/script>`;
   return html.replace('</style></head><body>', '</style>' + css + '</head><body>' + bar).replace(/<\/body><\/html>\s*$/, z + '</body></html>');
 }
-function gerarPDF() { abrirDoc(true); }
+function gerarPDF() { DOC_Q = 'ata'; abrirDoc(true); }
 /* Word (.docx): o mesmo documento do PDF, montado neste aparelho (assets/atas-docx.js) */
 let GERANDO_WORD = false;
 async function baixarWord() {
   const a = ATA();
-  if (!a) { UI.toast('Abra ou crie uma ata primeiro.', 'info'); return; }
+  if (!a || document.body.classList.contains('quadro') || ABA === 'cad') { UI.toast('Abra ou crie uma ata primeiro.', 'info'); return; }
   if (!window.gerarDocxDeHTML) { UI.toast('O gerador do Word ainda não carregou. Recarregue a página.', 'error'); return; }
   if (GERANDO_WORD) return;
   sincComp(a);
-  const erros = conferir(a).filter(c => c.nivel === 'er');
+  const erros = ehM2(a) && DOC_Q !== 'ata' ? [] : conferir(a).filter(c => c.nivel === 'er');
   if (erros.length && !(await UI.confirm('Baixar em Word mesmo assim?', 'A conferência encontrou: ' + erros.map(e => e.txt).join('; ') + '.', { ok: 'Baixar assim mesmo' }))) return;
   GERANDO_WORD = true;
   UI.toast('Montando o arquivo do Word…', 'info');
   try {
-    const nome = `${a.tipo}${a.data ? ' ' + dataHif(a.data) : ''} - ${DB.cad.ent.regiao || 'Ata'}.docx`.replace(/[\\/:*?"<>|]+/g, '-');
+    const nome = `${ehM2(a) ? { ata: 'Ata', pauta: 'Pauta', lista: 'Lista de presença', extratos: 'Extratos' }[DOC_Q] + ' ' : ''}${a.tipo}${a.data ? ' ' + dataHif(a.data) : ''} - ${DB.cad.ent.regiao || 'Ata'}.docx`.replace(/[\\/:*?"<>|]+/g, '-');
     const blob = await window.gerarDocxDeHTML(comBarraPrevia(documentoHTML(a), a), nome);
     const url = URL.createObjectURL(blob), l = document.createElement('a');
     l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove();

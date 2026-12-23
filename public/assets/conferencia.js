@@ -70,8 +70,10 @@
     var sec = (STATE.sections || []).find(function (s) { return (s.entries || []).some(function (e) { return e.id === id; }); });
     if (!sec) return false;
     if (typeof aba === 'function') aba('tab');
+    if (!sec.isOpen && typeof focoTabela === 'function') focoTabela(sec.id);
     if (!sec.isOpen) { sec.isOpen = true; if (typeof saveState === 'function') saveState(); if (typeof renderSections === 'function') renderSections(); }
     var lin = document.querySelector('.lin[data-entry-id="' + id + '"]'); if (!lin) return false;
+    if (typeof abrirLinha === 'function') abrirLinha(id, true);
     lin.scrollIntoView({ block: 'center', behavior: 'smooth' });
     lin.classList.remove('cf-pisca'); void lin.offsetWidth; lin.classList.add('cf-pisca');
     return true;

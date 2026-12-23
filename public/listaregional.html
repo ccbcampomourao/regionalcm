@@ -573,6 +573,9 @@
 }
 </style>
 <script src="/assets/ui.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/visual.css">
+<script src="/assets/visual.js"></script>
 <script>window.MODELO_LISTA_VARIANTE = 'regional';</script>
 <script src="/assets/lista-modelo-novo.js"></script>
 </head>
@@ -1285,6 +1288,8 @@ const NOME_CURTO = {
 };
 const GRUPO_LIN = { coleta_reforco_caixa:'bat', batismo:'bat', ensaio_geral_categoria:'cat', reuniaodiversa:'div', reuniaodiversa_cozinha:'coz', evangelizacao:'eva' };
 const DIAS_SEM = ['dom','seg','ter','qua','qui','sex','sáb'];
+const LIN_ABERTA = new Set();    // linha aberta para editar (as outras ficam fechadas)
+let VER_TODAS = false;           // mostrando todas as tabelas (para reordenar)
 const CONV_ABERTO = new Set();   // linhas com o painel de convocados aberto
 
 function aba(qual){
@@ -1327,7 +1332,7 @@ function marcarSalvo(){
 /* ---------- resumo (período, folhas, linhas) e navegação ---------- */
 function atualizarResumo(){
   const per = document.getElementById('meta_periodo');
-  const rp = document.getElementById('resPer'); if (rp) rp.textContent = (per && per.value) || 'Escolha o período';
+  const rp = document.getElementById('resPer'); if (rp) rp.textContent = ((per && per.value) || 'Escolha o período').toLowerCase().replace(/\s*\/\s*/g, ', ').replace(/, ([^,]+)$/, ' e $1').replace(/\s+-\s+(\d{4})$/, ' de $1').replace(/^./, c=>c.toUpperCase());
   const n = STATE.sections.reduce((a,s)=>a+(s.entries?s.entries.length:0),0);
   const rl = document.getElementById('resLin'); if (rl) rl.textContent = n + (n===1?' linha':' linhas');
   const pg = Math.max(1, (PAGE_PLAN||[]).length);
@@ -1342,22 +1347,25 @@ function renderNav(){
   const nav = document.getElementById('navTabelas'); if(!nav) return;
   if (!STATE.sections.length){ nav.hidden = true; return; }
   nav.hidden = false;
+  document.getElementById('sectionsContainer').classList.toggle('so-uma', !VER_TODAS);
+  requestAnimationFrame(()=>{ const on = nav.querySelector('button.on'); if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - 40; });
   const abertas = STATE.sections.filter(s=>s.isOpen).length;
   nav.innerHTML = STATE.sections.map((s,i)=>{
     const n = s.entries ? s.entries.length : (s.text && s.text.trim() ? s.text.trim().split('\n').length : 0);
     const nome = NOME_CURTO[s.typeKey] || (SECTION_TYPES[s.typeKey]||{}).label || s.typeKey;
-    return `<button type="button" data-ir="${s.id}" class="${s.isOpen && abertas===1 ? 'on' : ''}" title="${escapeAttr((SECTION_TYPES[s.typeKey]||{}).label||'')}"><i class="nt-cor" style="background:${tipoCor(s.typeKey)[0]};border-color:${tipoCor(s.typeKey)[1]}"></i><span class="nt-n">${i+1}</span>${escapeHTML(nome)}<em>${n}</em></button>`;
-  }).join('') + `<span class="nt-sep"></span><button type="button" class="nt-tudo" data-tudo="${abertas===STATE.sections.length?'0':'1'}">${abertas===STATE.sections.length?'Recolher todas':'Abrir todas'}</button>`;
+    return `<button type="button" data-ir="${s.id}" class="${s.isOpen && !VER_TODAS ? 'on' : ''}" title="${escapeAttr((SECTION_TYPES[s.typeKey]||{}).label||'')}"><i class="nt-cor" style="background:${tipoCor(s.typeKey)[0]};border-color:${tipoCor(s.typeKey)[1]}"></i><span class="nt-n">${i+1}</span>${escapeHTML(nome)}<em>${n}</em></button>`;
+  }).join('') + `<span class="nt-sep"></span><button type="button" class="nt-tudo" data-tudo="${VER_TODAS?'0':'1'}" title="${VER_TODAS?'Voltar a mostrar uma tabela por vez':'Mostrar todas, para arrastar e mudar a ordem'}">${VER_TODAS?'Uma por vez':'Ver todas'}</button>`;
   nav.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>focoTabela(b.dataset.ir));
   const t = nav.querySelector('[data-tudo]');
-  if (t) t.onclick = ()=>{ const abrir = t.dataset.tudo==='1'; STATE.sections.forEach(s=>s.isOpen=abrir); saveState(); renderSections(); };
+  if (t) t.onclick = ()=>{ VER_TODAS = t.dataset.tudo==='1'; if (VER_TODAS) STATE.sections.forEach(s=>s.isOpen=false); saveState(); renderSections(); };
 }
 // abre só a tabela escolhida, rola até ela e leva a prévia para a folha onde ela está
 function focoTabela(id){
+  VER_TODAS = false;
   STATE.sections.forEach(s=>s.isOpen = (s.id===id));
   saveState(); renderSections();
   const el = document.querySelector(`[data-section-id="${id}"]`);
-  if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({behavior:'smooth', block:'start'});
   irParaFolhaDa(id);
 }
 function irParaFolhaDa(id){
@@ -1449,7 +1457,7 @@ async function moveEntry(sourceSectionId, entryId) {
   const i = srcSec.entries.findIndex(e => e.id === entryId);
   if (i < 0) return;
   const [movida] = srcSec.entries.splice(i, 1);
-  alvo.entries.push(movida); alvo.isOpen = true;
+  alvo.entries.push(movida); if (VER_TODAS) alvo.isOpen = true;
   sortStateDates(); renderSections(); saveState(); renderPreview();
   UI.toast(`Linha movida para a tabela ${STATE.sections.indexOf(alvo)+1}.`, {type:'ok'});
   realcar(movida.id);
@@ -1557,6 +1565,7 @@ function focarLinha(sectionId, entryId, campo){
   if (!entryId) return;
   requestAnimationFrame(()=>{
     const lin = document.querySelector(`.lin[data-entry-id="${entryId}"]`); if(!lin) return;
+    abrirLinha(entryId, true);
     lin.scrollIntoView({block:'center', behavior:'smooth'});
     const el = campo ? lin.querySelector(`[data-foco^="${entryId}|${campo}"]`) : lin.querySelector('input,textarea,select');
     if (el) el.focus({preventScroll:true});
@@ -1591,6 +1600,7 @@ function autoAltura(ta){ ta.style.height = 'auto'; ta.style.height = (ta.scrollH
 
 function renderSections(){
   sortStateDates();
+  if (!VER_TODAS) { const ab = STATE.sections.filter(s=>s.isOpen); if (ab.length !== 1 && STATE.sections.length) { const fica = ab[0] || STATE.sections[0]; STATE.sections.forEach(s=>s.isOpen = s===fica); } }
   const host = document.getElementById('sectionsContainer');
   host.innerHTML = '';
   if (!STATE.sections.length){
@@ -1659,6 +1669,7 @@ function buildSectionElement(section, sIdx){
   head.querySelector('.sh-del').onclick = (e)=>{ e.stopPropagation(); removeSection(section.id); };
   head.onclick = (e)=>{
     if (e.target.closest('button')) return;
+    if (!VER_TODAS) return;   // uma tabela por vez: quem troca são os arquinhos
     section.isOpen = !section.isOpen;
     wrap.classList.toggle('open', section.isOpen);
     saveState(); renderNav();
@@ -1702,7 +1713,7 @@ function buildSectionElement(section, sIdx){
     body.appendChild(box);
   } else {
     const temOutra = STATE.sections.some(s => s.typeKey === section.typeKey && s.id !== section.id);
-    let grupo = null, lastCidade = null, n = 0;
+    let grupo = null, lastCidade = null, lastMes = null, n = 0;
     const novoGrupo = ()=>{ grupo = document.createElement('div'); grupo.className = 'linhas'; body.appendChild(grupo); n = 0; };
     const porCid = section.typeKey === 'evangelizacao' || section.typeKey === 'coleta_reforco_caixa';
     if (!porCid) novoGrupo();
@@ -1739,6 +1750,16 @@ function buildSectionElement(section, sIdx){
           body.appendChild(ch); novoGrupo();
         }
       }
+      if (!porCid) {
+        const ms = String(entry.data.data||'').slice(0,7) || 'sem';
+        if (ms !== lastMes) {
+          lastMes = ms;
+          const q = section.entries.filter(e=>(String(e.data.data||'').slice(0,7)||'sem')===ms).length;
+          const h = document.createElement('div'); h.className = 'lin-mes';
+          h.innerHTML = (ms==='sem' ? 'Sem data' : MESES_LIN[+ms.slice(5,7)-1]) + `<small>${q} ${q===1?'serviço':'serviços'}</small>`;
+          grupo.appendChild(h);
+        }
+      }
       grupo.appendChild(linhaEl(section, def, entry, n===0, temOutra));
       n++;
     });
@@ -1760,7 +1781,38 @@ function buildSectionElement(section, sIdx){
   return wrap;
 }
 
-// uma linha da tabela, com todos os campos à vista
+const MESES_LIN = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const DIAS_LIN = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+// resumo da linha fechada: mostra tudo por inteiro, quebrando a linha quando precisa
+function resumoLinha(section, def, entry){
+  const d = entry.data || {}, iso = /^\d{4}-\d{2}-\d{2}$/.test(d.data||'') ? d.data : '';
+  const dt = iso ? new Date(iso+'T12:00') : null, hora = String(d.hora||'');
+  const texto = f=>{
+    const v = d[f.key];
+    if (f.type==='list') return (v||[]).map(x=>String(x||'').trim()).filter(Boolean).map(escapeHTML).join('<br>');
+    if (f.type==='tags') { const t = Array.isArray(v) ? {chips:v, texto:''} : (v||{}); return [(t.chips||[]).join(', '), t.texto||''].filter(Boolean).map(escapeHTML).join('. '); }
+    return escapeHTML(String(v||'').trim());
+  };
+  const campos = def.fields.filter(f=>!['data','hora','cidade'].includes(f.key));
+  const pr = campos.find(f=>f.key==='evento') || campos.find(f=>f.type!=='list' && f.type!=='tags') || campos[0];
+  const rot = f=>f.label.replace(/ \(.*\)$/,'');
+  const hm = hora ? hora : '';
+  return `<span class="v-dia${dt && dt.getDay()===0 ? ' dom' : ''}">${dt ? dt.getDate() : '–'}<small>${dt ? MESES_LIN[dt.getMonth()].slice(0,3).toLowerCase() : 'data'}</small></span>`
+    + `<span class="lr-h"><b>${hm ? escapeHTML(hm) : '<span class="falta">sem hora</span>'}</b><small>${dt ? DIAS_LIN[dt.getDay()] : ''}</small></span>`
+    + `<span class="lr-t"><b class="lr-p">${pr && texto(pr) || `<span class="falta">${pr ? 'Sem ' + rot(pr).toLowerCase() : ''}</span>`}<span class="lr-hm" style="display:none;font-weight:500">${hm ? ', ' + escapeHTML(hm) : ''}</span></b>`
+    + campos.filter(f=>f!==pr).map(f=>{ const t = texto(f); return t ? `<span class="lr-v">${t}<small>${escapeHTML(rot(f))}</small></span>` : ''; }).join('') + '</span>'
+    + ICO('chevron-right');
+}
+function abrirLinha(id, abrir){
+  const lin = document.querySelector(`.lin[data-entry-id="${id}"]`); if (!lin) return;
+  document.querySelectorAll('.lin.aberta').forEach(l=>{ if (l!==lin || !abrir) l.fechar(); });
+  if (!abrir) return;
+  LIN_ABERTA.add(id);
+  lin.classList.remove('fechada'); lin.classList.add('aberta');
+  lin.querySelector('.lin-res').setAttribute('aria-expanded','true');
+  lin.querySelectorAll('textarea').forEach(autoAltura);
+}
+// uma linha da tabela: fechada mostra o resumo; tocando nela, abre com todos os campos
 function linhaEl(section, def, entry, primeira, temOutra){
   const lin = document.createElement('div');
   lin.className = 'lin g-' + (GRUPO_LIN[section.typeKey] || 'simp') + (primeira ? ' lin-1' : '');
@@ -1912,7 +1964,21 @@ function linhaEl(section, def, entry, primeira, temOutra){
   if (temOutra) ac.querySelector('.mov').onclick = ()=>moveEntry(sid, entry.id);
   if (ac.querySelector('.cid')) ac.querySelector('.cid').onclick = ()=>mudarCidade(sid, entry.id);
   ac.querySelector('.del').onclick = ()=>removeEntry(sid, entry.id);
+  [['.dup','Duplicar'],['.mov','Mover'],['.cid','Outra cidade'],['.del','Excluir']].forEach(([q,t])=>{ const b = ac.querySelector(q); if (b) b.insertAdjacentHTML('beforeend', `<span>${t}</span>`); });
+  const pronto = document.createElement('button'); pronto.type = 'button'; pronto.className = 'pronto'; pronto.innerHTML = ICO('check') + '<span>Pronto</span>';
+  pronto.onclick = ()=>lin.fechar(true);
+  ac.prepend(pronto);
   lin.appendChild(ac);
+  const res = document.createElement('div'); res.className = 'lin-res'; res.setAttribute('role','button'); res.tabIndex = 0;
+  const pintarRes = ()=>{ res.innerHTML = resumoLinha(section, def, entry); };
+  pintarRes();
+  res.onclick = ()=>abrirLinha(entry.id, !lin.classList.contains('aberta'));
+  res.onkeydown = (e)=>{ if (e.key==='Enter' || e.key===' '){ e.preventDefault(); res.onclick(); } };
+  lin.fechar = (foco)=>{ LIN_ABERTA.delete(entry.id); CONV_ABERTO.delete(entry.id); lin.classList.remove('aberta'); lin.classList.add('fechada'); res.setAttribute('aria-expanded','false'); pintarRes(); if (foco) res.focus({preventScroll:true}); };
+  lin.addEventListener('input', pintarRes); lin.addEventListener('change', ()=>setTimeout(pintarRes,0));
+  lin.prepend(res);
+  const ab = LIN_ABERTA.has(entry.id);
+  lin.classList.add(ab ? 'aberta' : 'fechada'); res.setAttribute('aria-expanded', ab);
   return lin;
 }
 

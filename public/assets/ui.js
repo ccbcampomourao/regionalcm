@@ -336,11 +336,11 @@
     var VOLTA = 'img, body > header, header.top, body > div:has(> .topnav-btn), #previewScaleWrapper, #prev, .heroi, .feat, .tile.dark, .primary-action, .appbar .destaque, .city-group-header, .ui-toast, .entry-summary-date, .sh-tp, .nt-cor, .cid-barra, .quickaccess';
     var st = document.createElement('style'); st.id = 'cssTema';
     st.textContent = '@media screen{' +
-      'html.escuro{filter:invert(1) hue-rotate(180deg);background:#0e1117}' +
-      VOLTA.split(',').map(function (x) { return 'html.escuro ' + x.trim(); }).join(',') + '{filter:invert(1) hue-rotate(180deg)}' +
-      'html.escuro body{background:#f4f1ea!important}' +
-      'html.escuro .quickaccess img,html.escuro .feat img,html.escuro .heroi img,html.escuro header img,html.escuro #previewScaleWrapper img,html.escuro #prev img{filter:none}' +
-      'html.escuro #previewScaleWrapper{box-shadow:none}' +
+      'html.escuro:not(.visual){filter:invert(1) hue-rotate(180deg);background:#0e1117}' +
+      VOLTA.split(',').map(function (x) { return 'html.escuro:not(.visual) ' + x.trim(); }).join(',') + '{filter:invert(1) hue-rotate(180deg)}' +
+      'html.escuro:not(.visual) body{background:#f4f1ea!important}' +
+      'html.escuro:not(.visual) .quickaccess img,html.escuro:not(.visual) .feat img,html.escuro:not(.visual) .heroi img,html.escuro:not(.visual) header img,html.escuro:not(.visual) #previewScaleWrapper img,html.escuro:not(.visual) #prev img{filter:none}' +
+      'html.escuro:not(.visual) #previewScaleWrapper{box-shadow:none}' +
       '.tema-btn{cursor:pointer}' +
       'a.topnav-btn.tema-btn{background:rgba(255,255,255,.1)!important;color:#fdfbf6!important;border:1.5px solid rgba(255,255,255,.28)!important;box-shadow:none!important;padding:8px 10px!important;display:inline-flex;align-items:center}' +
       'a.topnav-btn.tema-btn svg.ic{margin:0!important}' +

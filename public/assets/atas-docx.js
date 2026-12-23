@@ -40,7 +40,7 @@
   let W = window, CS = null;
   const cs = (el, ps) => (ps ? W.getComputedStyle(el, ps) : (CS.get(el) || (CS.set(el, W.getComputedStyle(el)), CS.get(el))));
   const cor = v => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(v || ''); if (!m || (m[4] !== undefined && +m[4] < .05)) return null; return [m[1], m[2], m[3]].map(n => Math.round(+n).toString(16).padStart(2, '0')).join('').toUpperCase(); };
-  const fonte = f => /^\W*(times|tinos|liberation serif|georgia|fraunces|serif)/i.test(String(f)) ? 'Times New Roman' : 'Arial';
+  const fonte = f => /^\W*(times|tinos|liberation serif|georgia|fraunces|serif)/i.test(String(f)) ? 'Times New Roman' : /^\W*verdana/i.test(String(f)) ? 'Verdana' : 'Arial';
   const visivel = el => { const c = cs(el); return c.display !== 'none' && c.visibility !== 'hidden'; };
   const solto = el => /absolute|fixed/.test(cs(el).position);
   const INLINE = /^(inline|inline-block|inline-flex|inline-grid|contents)$/;
@@ -82,6 +82,7 @@
     }
     if (no.nodeType !== 1 || !visivel(no) || solto(no)) return;
     const el = no, tg = el.tagName;
+    if (el.dataset.campo) { runs.push({ campo: el.dataset.campo, rp: rp(cs(el), el) }); return; }   // número da página
     if (tg === 'BR') { runs.push({ br: 1 }); return; }
     if (tg === 'IMG') { const r = el.getBoundingClientRect(); runs.push({ img: el.currentSrc || el.src, cx: Math.round(r.width * EMU), cy: Math.round(r.height * EMU) }); return; }
     if (tg === 'SCRIPT' || tg === 'STYLE') return;
@@ -102,7 +103,7 @@
 
   /* ---------- montagem dos blocos (parágrafos e tabelas) ---------- */
   const ALIN = { left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', justify: 'both', '-webkit-center': 'center' };
-  function evitarQuebra(el) { for (let e = el; e && e.nodeType === 1 && !e.classList.contains('folha'); e = e.parentElement) if (/avoid/.test(cs(e).breakInside || '')) return true; return false; }
+  function evitarQuebra(el) { for (let e = el; e && e.nodeType === 1 && !e.classList.contains('folha'); e = e.parentElement) if (e.tagName === 'TR') return false; else if (/avoid/.test(cs(e).breakInside || '')) return true; return false; }
   function paragrafo(dono, nos, ctx, geo) {
     const c = cs(dono);
     let runs = []; nos.forEach(n => textoDe(n, runs)); runs = limparEspacos(runs);
@@ -260,14 +261,19 @@
     const xs = grade(linhasT.flatMap(r => celsDe(r).flatMap(td => { const q = td.getBoundingClientRect(); return [q.left, q.right]; })));
     if (xs.length < 2) return out;
     const sep = c.borderCollapse === 'separate' ? (parseFloat(c.borderSpacing) || 0) : 0;
-    const rows = linhasT.map(tr => {
+    const sob = [];   // células que descem por mais de uma linha (rowspan)
+    const rows = linhasT.map((tr, iTr) => {
       const q = tr.getBoundingClientRect(), cel = []; let col = 0;
+      const vao = (de, ate) => { while (de < ate) {
+        const m = sob.find(x => x.ate >= iTr && x.a <= de && x.z > de), z = m ? Math.min(m.z, ate) : Math.min(ate, ...sob.filter(x => x.ate >= iTr && x.a > de).map(x => x.a));
+        cel.push({ span: z - de, w: xs[z] - xs[de], vazia: 1, ...(m ? { vm: 'continue', bordas: m.b } : {}) }); de = z; } };
       celsDe(tr).forEach(td => {
         const r = td.getBoundingClientRect(), a = achaX(xs, r.left), z = Math.max(achaX(xs, r.right), a + 1);
-        if (a > col) cel.push({ span: a - col, w: xs[a] - xs[col], vazia: 1 });
-        cel.push(celula(td, xs[a], xs[z], 'top', z - a, r.top, false)); col = z;
+        vao(col, a);
+        const c = celula(td, xs[a], xs[z], 'top', z - a, r.top, false); if (td.rowSpan > 1) { c.vm = 'restart'; sob.push({ a, z, ate: iTr + td.rowSpan - 1, b: c.bordas }); }
+        cel.push(c); col = z;
       });
-      if (col < xs.length - 1) cel.push({ span: xs.length - 1 - col, w: xs[xs.length - 1] - xs[col], vazia: 1 });
+      vao(col, xs.length - 1);
       // altura fixa só onde há célula em branco (assinatura, lista de presença); no resto, o texto manda
       const vazia = cel.some(x => x.vazia || !(x.blocos || []).some(b => b.t === 'tbl' || (b.runs || []).some(r => (r.tx && r.tx.trim()) || r.img)));
       return { h: vazia ? q.height : 0, cel, cab: tr.parentElement.tagName === 'THEAD', inteira: /avoid/.test(cs(tr).breakInside || '') };
@@ -291,6 +297,7 @@
   }
   function runXML(r, parte) {
     if (r.br) return '<w:r><w:br/></w:r>';
+    if (r.campo) return `<w:fldSimple w:instr=" ${r.campo} "><w:r>${rPrXML(r.rp)}<w:t>1</w:t></w:r></w:fldSimple>`;
     if (r.tab) return `<w:r>${rPrXML(r.rp)}<w:tab/></w:r>`;
     if (r.img) {
       const id = parte.img(r.img); if (!id) return ''; const n = IDIMG++;
@@ -304,7 +311,7 @@
     const bd = bordaXML('w:pBdr', p.bordas || {}, ['top', 'left', 'bottom', 'right'], 1); if (bd) ppr.push(bd);
     if (p.fundo) ppr.push(`<w:shd w:val="clear" w:color="auto" w:fill="${p.fundo}"/>`);
     if (p.tabDir) ppr.push(`<w:tabs><w:tab w:val="right" w:leader="hyphen" w:pos="${tw(p.tabDir)}"/></w:tabs>`);
-    ppr.push(p.exata ? `<w:spacing w:before="${tw(p.antes)}" w:after="0" w:line="${Math.max(20, tw(p.exata))}" w:lineRule="exact"/>` : p.exataLinha ? `<w:spacing w:before="${tw(p.antes)}" w:after="0" w:line="${tw(p.exataLinha)}" w:lineRule="exact"/>` : `<w:spacing w:before="${tw(p.antes)}" w:after="0" w:line="240" w:lineRule="auto"/>`);
+    ppr.push(p.exata ? `<w:spacing w:before="${tw(p.antes)}" w:after="0" w:line="${Math.max(20, tw(p.exata))}" w:lineRule="exact"/>` : p.exataLinha && !(p.runs || []).some(r => r.img) ? `<w:spacing w:before="${tw(p.antes)}" w:after="0" w:line="${tw(p.exataLinha)}" w:lineRule="exact"/>` : `<w:spacing w:before="${tw(p.antes)}" w:after="0" w:line="240" w:lineRule="auto"/>`);
     if (p.esq || p.dir || p.recuo) ppr.push(`<w:ind w:left="${tw(p.esq)}" w:right="${tw(p.dir)}"${p.recuo > 0 ? ` w:firstLine="${tw(p.recuo)}"` : p.recuo < 0 ? ` w:hanging="${tw(-p.recuo)}"` : ''}/>`);
     if (p.al && p.al !== 'left') ppr.push(`<w:jc w:val="${p.al}"/>`);
     ppr.push(rPrXML(p.rpVazio));
@@ -324,6 +331,7 @@
       r.cel.forEach(c => {
         const tcp = [`<w:tcW w:w="${tw(c.w)}" w:type="dxa"/>`];
         if (c.span > 1) tcp.push(`<w:gridSpan w:val="${c.span}"/>`);
+        if (c.vm) tcp.push(c.vm === 'restart' ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>');
         const cb = bordaXML('w:tcBorders', c.bordas || {}, ['top', 'left', 'bottom', 'right']); if (cb) tcp.push(cb);
         if (c.fundo) tcp.push(`<w:shd w:val="clear" w:color="auto" w:fill="${c.fundo}"/>`);
         if (c.mar) tcp.push(`<w:tcMar><w:top w:w="${tw(c.mar.top)}" w:type="dxa"/><w:left w:w="${tw(c.mar.left)}" w:type="dxa"/><w:bottom w:w="${tw(c.mar.bottom)}" w:type="dxa"/><w:right w:w="${tw(c.mar.right)}" w:type="dxa"/></w:tcMar>`);

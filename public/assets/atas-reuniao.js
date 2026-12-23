@@ -7,9 +7,9 @@
    Carregado ANTES de atas.js: aqui só há funções; elas usam as
    funções e constantes de atas.js quando são chamadas.
    ===================================================================== */
-const TIPOS_REUNIAO = ['RLA', 'RLM'];
+const TIPOS_REUNIAO = ['RLA', 'RLM', 'RRP'];
 const ehReuniao = a => !!a && TIPOS_REUNIAO.includes(a.tipo);
-const NOME_REUNIAO = { RLA: 'Reunião Local Administrativa Trimestral', RLM: 'Reunião Local Ministerial Trimestral' };
+const NOME_REUNIAO = { RLA: 'Reunião Local Administrativa Trimestral', RLM: 'Reunião Local Ministerial Trimestral', RRP: 'Reunião Regional Prévia' };
 const PRESENCA_PADRAO = {
   RLA: 'irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial, Cooperadores de Jovens e Menores, Administradores, Auxiliares da Administração e Colaboradores',
   RLM: 'irmãos Anciães, Diáconos, Cooperadores do Ofício Ministerial e Cooperadores de Jovens e Menores'
@@ -71,7 +71,7 @@ function assuntoPadrao(titulo, tipo) {
   return a;
 }
 function normalizarReuniao(a) {
-  const tipo = a.tipo === 'RLM' ? 'RLM' : 'RLA';
+  const tipo = TIPOS_REUNIAO.includes(a.tipo) ? a.tipo : 'RLA';
   const n = Object.assign({
     id: novoId(), tipo, data: '', hora: '', horaFim: '', numero: null, sala: '', endereco: '', presentes: null, presencaDesc: '',
     anciao: '', hino: '', livro: '', capitulo: '', versoIni: '', versoFim: '', tituloPalavra: '',
@@ -88,7 +88,7 @@ function normalizarReuniao(a) {
     }
     return s;
   });
-  return n;
+  return ehM2(n) ? m2Normalizar(n, a) : n;
 }
 const assinaAdm = a => a.conduz ? papel(a, a.conduz, 'presidente') : null;
 // quem redige a ata: secretário, vice ou outro irmão (na RLM pode ser um irmão do ministério)
@@ -173,6 +173,7 @@ function textoTesouraria(a, s) {
   return x;
 }
 function textoReuniaoHTML(a) {
+  if (ehM2(a)) return m2TextoHTML(a);
   const e = DB.cad.ent, nome = NOME_REUNIAO[a.tipo];
   const lv = lavraReuniao(a);
   const end = String(a.endereco || '').trim() || `${e.rua}, número ${e.num}, ${e.bairro}`;
@@ -202,6 +203,7 @@ function textoReuniaoHTML(a) {
 
 /* ---------- conferência ---------- */
 function conferirReuniao(a) {
+  if (ehM2(a)) return m2Conferir(a);
   const r = [], add = (nivel, txt) => r.push({ nivel, txt });
   if (!a.data) add('er', 'Falta a data da reunião');
   if (!a.hora) add('al', 'Falta o horário de início');
@@ -236,7 +238,8 @@ function conferirReuniao(a) {
 /* ---------- calendário anual: data, horário e número da reunião ---------- */
 const CHAVE_CAL = 'ccb_calendario_reunioes_anual';
 const RE_CAL = {
-  RLA: [/^\W*(RLA|RMA)\b/i, /reuni[aã]o\s+(local\s+administrativa|mensal\s+do\s+minist[eé]rio\s+e\s+administra)/i],
+  RRP: [/^\W*RRP\b/i, /reuni[aã]o\s+regional\s+pr[eé]via/i],
+  RLA: [/^\W*(RLA|RMA)\b/i, /reuni[aã]o\s+(local\s+(da\s+)?administra(tiva|[cç][aã]o)|mensal\s+do\s+minist[eé]rio\s+e\s+administra)/i],
   RLM: [/^\W*(RLM|RML)\b/i, /reuni[aã]o\s+(local\s+ministerial|do\s+minist[eé]rio\s+local)/i]
 };
 const contarCal = c => c ? Object.keys(c.dias || {}).reduce((s, k) => s + (c.dias[k] || []).length, 0) : 0;
@@ -296,7 +299,17 @@ async function puxarCalendario(silencioso) {
 }
 
 /* ---------- criar ---------- */
-function novaReuniao(tipo) {
+function novaReuniao(tipo, cal) {
+  cal = cal && cal.data ? cal : null;
+  QUADRO = false; AREA_AB = null;
+  if (M2_TIPOS.includes(tipo)) {
+    const a = m2Nova(tipo, cal); a.comp = compDoCadastro();
+    DB.atas.push(a); SEL = a.id; SELS.reu = a.id; ETAPAS[a.id] = cal && cal.data < hojeISO() ? 2 : 1; guardar();
+    if (ABA !== 'atas' || GRUPO !== 'reu') mudarAba('reu'); else desenharTudo();
+    window.scrollTo(0, 0); UI.toast(`Nova ${tipo} criada com a pauta de referência da cartilha.`, 'ok');
+    if (!cal) puxarCalendario(true);
+    return;
+  }
   const ult = DB.atas.filter(x => x.tipo === tipo).sort((x, y) => String(y.data).localeCompare(String(x.data)))[0];
   const a = normalizarReuniao({ tipo });
   if (ult) {
@@ -312,14 +325,15 @@ function novaReuniao(tipo) {
     a.hora = tipo === 'RLA' ? '10:00' : '';
     a.assuntos = ASSUNTOS_PADRAO[tipo].map(t => assuntoPadrao(t, true));
   }
+  if (cal) { a.data = cal.data; if (cal.hora) a.hora = cal.hora; a.numero = cal.n || null; a.numeroCal = !!cal.n; a.horaCal = cal.hora || ''; }
   a.comp = compDoCadastro();
   const pauta = a.assuntos.find(s => /pauta/i.test(s.titulo));
   if (pauta) { const lv = lavraReuniao(a); if (lv.nome) pauta.texto = `Apresentado pelo irmão ${lv.nome}, ${lv.rotTexto}, a pauta dos assuntos desta reunião`; }
   DB.atas.push(a); SEL = a.id; SELS.reu = a.id; guardar();
   if (ABA !== 'atas' || GRUPO !== 'reu') mudarAba('reu'); else desenharTudo();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  UI.toast(`Nova ${tipo} criada${ult ? ' com os mesmos assuntos da anterior' : ''}. Procurando a data no calendário…`, 'ok');
-  puxarCalendario(true);
+  UI.toast(`Nova ${tipo} criada${ult ? ' com os mesmos assuntos da anterior' : ''}. `.trim(), 'ok');
+  if (!cal) puxarCalendario(true);
 }
 
 /* ---------- editor ---------- */
@@ -429,9 +443,10 @@ function blocoDocReuniao(a) {
   <div class="linha-b"><button type="button" class="mais" onclick="gerarPDF()">${ICO('print')}Gerar PDF</button><button type="button" class="mais" onclick="baixarWord()">${ICO('file')}Baixar em Word (.docx)</button></div>`);
 }
 function desenharReuniao(a) {
-  return blocoReuniao(a) + blocoAbertura(a) + blocoAssuntos(a) + blocoPessoas(a) + blocoDocReuniao(a) + blocoTexto(a);
+  return reuniaoHTML(a);
 }
 function derivadosReuniao(a, el, k) {
+  const m2 = m2Derivado(a, el, k); if (m2 != null) return m2;
   if (k === 'rl-palavra') return palavraPrevia(a);
   if (k.startsWith('rt:')) {
     const [, i, q] = k.split(':'); const s = a.assuntos[+i]; if (!s || !s.tes) return null;
@@ -442,15 +457,18 @@ function derivadosReuniao(a, el, k) {
 }
 function subHeroiReuniao(a) {
   const n = numeroReuniao(a);
+  if (ehM2(a)) return [n ? `${n}ª do ano` : '', a.hora ? horaEdital(a.hora) : '', `${a.areas.length} áreas`].filter(Boolean).join(' · ');
   return [n ? `${n}ª do ano` : '', a.hora ? horaEdital(a.hora) + (a.horaFim ? ' às ' + horaEdital(a.horaFim) : '') : '', a.presentes != null ? `${a.presentes} presentes` : '', `${a.assuntos.length} ${a.assuntos.length === 1 ? 'assunto' : 'assuntos'}`].filter(Boolean).join(' · ');
 }
 
 /* ---------- documento para impressão ---------- */
 function tituloReuniao(a) {
+  if (ehM2(a)) return m2Titulo(a);
   const e = DB.cad.ent, n = numeroReuniao(a);
   return `ATA DA ${n ? n + 'ª' : '____'} ${NOME_REUNIAO[a.tipo].toUpperCase()} – ${a.tipo}, REALIZADA NO DIA ${a.data ? dataExt2(a.data).toUpperCase() : '____ DE __________ DE ____'}, EM ${esc(e.regiao.toUpperCase())} – ${esc(e.uf.toUpperCase())}.`;
 }
 function documentoReuniaoHTML(a) {
+  if (ehM2(a)) return m2Documento(a);
   const e = DB.cad.ent, n = numeroReuniao(a), nome = NOME_REUNIAO[a.tipo];
   const tit = tituloReuniao(a);
   const INUT = '<span class="inut" aria-hidden="true"></span>';

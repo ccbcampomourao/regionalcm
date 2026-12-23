@@ -192,13 +192,14 @@
     '.bg .rs .mais{padding:4px 10px 8px;font:500 12px Inter,sans-serif;color:#8a8371}' +
     '@media(max-width:760px){.bg .cx kbd{display:none}.bg .cx input{font-size:16px}.bg .rs a{grid-template-columns:64px minmax(0,1fr)}.bg .rs a > small{display:none}.bg .rs a span{white-space:normal}}';
   function busca() {
-    var main = document.querySelector('main.cat'), primeiro = main && main.querySelector('.blk');
+    var barra = document.querySelector('.ini') && document.querySelector('.vt');   // tela inicial nova: a busca fica na barra de cima
+    var main = barra || document.querySelector('main.cat'), primeiro = barra ? barra.lastChild : main && main.querySelector('.blk');
     if (!main || !primeiro || document.getElementById('buscaGeral')) return;
     if (!indexar().length) return;   // nada salvo neste aparelho ainda
     var st = document.createElement('style'); st.textContent = CSS_B; document.head.appendChild(st);
     var box = document.createElement('div'); box.className = 'bg'; box.id = 'buscaGeral';
     box.innerHTML = '<label class="cx"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search"></use></svg>' +
-      '<input type="search" id="bgCampo" placeholder="Buscar um nome ou um local nas listas, no calendário e nas igrejas" autocomplete="off" aria-label="Buscar em tudo"><kbd>Ctrl K</kbd></label><div class="rs" id="bgRes" hidden></div>';
+      '<input type="search" id="bgCampo" placeholder="' + (barra ? 'Buscar nome ou local' : 'Buscar um nome ou um local nas listas, no calendário e nas igrejas') + '" autocomplete="off" aria-label="Buscar em tudo"><kbd>Ctrl K</kbd></label><div class="rs" id="bgRes" hidden></div>';
     primeiro.parentNode.insertBefore(box, primeiro);
     var campo = box.querySelector('input'), res = box.querySelector('.rs');
     function procurar() {
@@ -235,5 +236,11 @@
   var _montar = montar;
   montar = function () { _montar(); try { busca(); } catch (e) {} };
 
-  window.Continuar = { montar: function () { montar(); } };
+  // uma linha curta sobre o que está salvo neste aparelho, para o arco daquela tela
+  function resumo(url) {
+    var it = ITENS.filter(function (x) { return x.url === url; })[0], r = null;
+    try { r = it && it.f(); } catch (e) {}
+    return r ? r.aviso || (/calendario|igrejas/.test(url) ? r.det.split(' · ').pop() : r.curto || r.det.split(' · ').pop()) : '';
+  }
+  window.Continuar = { montar: function () { montar(); }, busca: busca, resumo: resumo };
 })();

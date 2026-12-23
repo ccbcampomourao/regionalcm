@@ -383,20 +383,20 @@ label small{font-weight:500;text-transform:none;letter-spacing:0;color:#a39a85}
 </style>
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
+<script src="/assets/ui.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/visual.css">
+<link rel="stylesheet" href="/assets/atas-visual.css">
+<script src="/assets/visual.js"></script>
 </head>
 <body>
-<header>
-  <h1 data-trilha="Listas  ›  Cadastros">Atas e Assembleias</h1>
-  <p>Assembleias (AGO e AGE) e reuniões trimestrais (RLA e RLM) da Administração: edital, ata, relatório, balanço e listas de presença.</p>
-</header>
-
-<div class="topo">
+<div class="topo topo-ed">
   <div class="abas" role="tablist">
     <button type="button" data-aba="ass" class="on" onclick="mudarAba('ass')"><svg class="ic"><use href="/assets/icons.svg#i-gavel"></use></svg>Assembleias</button>
     <button type="button" data-aba="reu" onclick="mudarAba('reu')"><svg class="ic"><use href="/assets/icons.svg#i-book"></use></svg>Reuniões</button>
     <button type="button" data-aba="cad" onclick="mudarAba('cad')"><svg class="ic"><use href="/assets/icons.svg#i-users"></use></svg>Cadastro</button>
   </div>
-  <span class="esp"></span>
+  <div class="acoes-ed">
   <span class="estado" id="estado"></span>
   <div class="menu" id="menuArq">
     <button type="button" onclick="togMenu(event,'menuArq')"><svg class="ic"><use href="/assets/icons.svg#i-file"></use></svg>Arquivo<svg class="ic"><use href="/assets/icons.svg#i-chevron-down"></use></svg></button>
@@ -412,6 +412,7 @@ label small{font-weight:500;text-transform:none;letter-spacing:0;color:#a39a85}
   </div>
   <button type="button" class="b-previa" onclick="abrirPrevia()" title="Pré-visualizar"><svg class="ic"><use href="/assets/icons.svg#i-eye"></use></svg><span>Pré-visualizar</span></button>
   <button type="button" class="primary b-pdf" onclick="gerarPDF()"><svg class="ic"><use href="/assets/icons.svg#i-print"></use></svg>Gerar PDF</button>
+  </div>
   <input type="file" id="arqBackup" accept=".json,application/json" hidden onchange="abrirBackup(event)">
 </div>
 
@@ -448,9 +449,9 @@ label small{font-weight:500;text-transform:none;letter-spacing:0;color:#a39a85}
 <datalist id="dlAnciaes"></datalist>
 <div id="menuIndice" hidden></div>
 
-<script src="/assets/ui.js"></script>
 <script src="/assets/presenca.js"></script>
 <script src="/assets/atas-reuniao.js"></script>
+<script src="/assets/atas-modelo.js"></script>
 <script src="/assets/atas.js"></script>
 <script src="/assets/atas-docx.js"></script>
 <script src="/assets/appbar.js"></script>

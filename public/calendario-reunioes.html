@@ -701,6 +701,9 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
 <script src="/assets/ui.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/visual.css">
+<script src="/assets/visual.js"></script>
 <style id="pgImp"></style>
 </head>
 <body>
@@ -787,7 +790,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px
       <div class="meses" id="meses"></div>
       <div class="ferr" id="ferr">
         <div class="novo-serv"><label class="ns-l">Lançar serviço numa data</label><input type="date" id="novaData" aria-label="Data do novo serviço"><button type="button" class="primary" onclick="novoNaData()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Novo serviço</button></div>
-        <label class="chave"><input type="checkbox" id="soServ" onchange="soComServ=this.checked;montar()"><span></span>Só dias com serviço</label>
+        <label class="chave"><input type="checkbox" id="soServ" onchange="soComServ=this.checked;montar()"><span></span>Ver em lista</label>
       </div>
       </aside>
       <div class="principal"><div id="dias"></div></div>
@@ -984,8 +987,8 @@ function qtdMes(m){let n=0;Object.keys(S.dias).forEach(k=>{if(+k.slice(0,2)-1===
 function guardar(){return JSON.stringify(S.dias)}
 function desfazerCom(snap,msg){UI.toast(msg,{type:'ok',action:{label:'Desfazer',icon:'undo',fn:()=>{S.dias=JSON.parse(snap);salvar();montar()}}})}
 function limparTudo(){UI.confirm('Limpar todos os serviços?','Isso apaga os serviços dos 12 meses.',{ok:'Limpar tudo',danger:true}).then(ok=>{if(!ok)return;const sn=guardar();S.dias={};salvar();montar();desfazerCom(sn,'Todos os serviços foram apagados.')})}
-function novoNaData(){const v=document.getElementById('novaData').value;if(!v){UI.toast('Escolha a data do serviço.');return}const [y,m,d]=v.split('-').map(Number);if(y!==+S.meta.ano){UI.toast('A data precisa ser de '+S.meta.ano+'.',{type:'error'});return}cur=m-1;const k=kk(m-1,d);novo(k);requestAnimationFrame(()=>{const w=document.querySelector('.win[data-k="'+k+'"]');if(w)w.scrollIntoView({block:'center',behavior:'smooth'})})}
-function duplicar(k,i){const e=S.dias[k][i];S.dias[k].splice(i+1,0,{...e,c:[...(e.c||[])]});salvar();montar();UI.toast('Serviço duplicado no mesmo dia. Arraste para outro dia, se precisar.',{type:'ok'})}
+function novoNaData(){const v=document.getElementById('novaData').value;if(!v){UI.toast('Escolha a data do serviço.');return}const [y,m,d]=v.split('-').map(Number);if(y!==+S.meta.ano){UI.toast('A data precisa ser de '+S.meta.ano+'.',{type:'error'});return}cur=m-1;const k=kk(m-1,d);novo(k);requestAnimationFrame(()=>{const w=document.querySelector(soComServ?'.win[data-k="'+k+'"]':'.cal2-p');if(w&&(soComServ||innerWidth<=980))w.scrollIntoView({block:soComServ?'center':'start',behavior:'smooth'})})}
+function duplicar(k,i){const e=S.dias[k][i];S.dias[k].splice(i+1,0,{...e,c:[...(e.c||[])]});fechaEnts(k);fEnt[k+'#'+(i+1)]=false;salvar();montar();UI.toast('Serviço duplicado no mesmo dia. Arraste para outro dia, se precisar.',{type:'ok'})}
 /* Atualiza um trecho da tela SEM recriar o que já existe: compara o HTML novo com
    o atual e só mexe no que mudou. Imagens e ícones não são recarregados (sem piscar),
    e o campo em que se está digitando mantém o foco e o cursor. */
@@ -1156,19 +1159,21 @@ function montar(){
   garantirCapa();
   ['org','sub','ano','rod','capaOrg','capaTitulo','capaSub'].forEach(k=>document.getElementById('m_'+k).value=S.meta[k]||'');document.getElementById('m_estiloMes').value=S.meta.estiloMes==='cor'?'cor':'azul';document.getElementById('m_impressao').value=S.meta.impressao||'';document.getElementById('m_contracapa').value=S.meta.contracapa===false?'0':'1';document.getElementById('m_anot').value=S.meta.anot===false?'0':'1';document.getElementById('m_contTit').value=S.meta.contTit==null?'CONTATOS\nSECRETARIA ADMINISTRATIVA':S.meta.contTit;document.getElementById('m_contatos').value=S.meta.contatos||'';document.getElementById('dicaImp').hidden=!S.meta.impressao;
   patch(document.getElementById('meses'),'<div class="pg-ext">'+[['Ano inteiro',-5],['Capa',-1],['Legenda',-2],['Calendário',-4]].map(a=>`<button class="${cur==a[1]?'on':''}" onclick="ir(${a[1]})">${a[0]}</button>`).join('')+'</div><div class="pg-mes">'+MESES.map((n,i)=>{const q=qtdMes(i);return `<button class="${cur==i?'on':''}${q?'':' vazio'}" onclick="ir(${i})" title="${n}${q?' · '+q+' serviço'+(q==1?'':'s'):''}"><span>${n.slice(0,3)}</span><em>${q||'–'}</em></button>`}).join('')+'</div>');
+  {const g=document.querySelector('#meses .pg-mes'),on=g&&g.querySelector('.on');if(on&&g.scrollWidth>g.clientWidth&&mesRol!==cur){g.scrollLeft=on.offsetLeft-60;mesRol=cur}}
   miniCal();
   const nt=document.getElementById('nmTit');if(nt)nt.innerHTML=cur>=0?`<b>${MESES[cur]}</b><span>${S.meta.ano} · ${qtdMes(cur)} serviço${qtdMes(cur)==1?'':'s'}</span>`:`<b>${cur==-5?'Ano inteiro':cur==-1?'Capa':cur==-2?'Legenda':'Calendário do ano'}</b><span>${S.meta.ano}${cur==-5?' · '+MESES.reduce((a,_,i)=>a+qtdMes(i),0)+' serviços':''}</span>`;
   const fe=document.getElementById('ferr');if(fe)fe.style.display=cur>=0?'':'none';
   const box=document.getElementById('dias');
   if(cur==-5){patch(box,anoInteiro());return}
   if(cur<0){patch(box,'<p style="font-size:13px;color:#7a7466">'+(cur==-4?'Calendário do ano, com os feriados (nacionais, pontos facultativos, Paraná e Campo Mourão) e com os dias coloridos pelos tipos de reunião lançados nos meses. É gerado automaticamente.':cur==-1?'Esta é a capa. Os textos dela ficam na aba Configurações.':cur==-2?'Legenda dos tipos de reunião, dos convocados e dos feriados do ano.':'Calendário do ano: os dias são coloridos automaticamente pelos serviços lançados em cada mês. Passe o mouse sobre um dia para ver o que há nele.')+'</p>'+(cur==-2?cargosEditor():''));preview();return}
+  if(!soComServ){patch(box,gradeHTML());auTodos();preview();return}
   const y=+S.meta.ano,n=new Date(y,cur+1,0).getDate(),fer=feriados(y);let h='';
   for(let d=1;d<=n;d++){
     const w=new Date(y,cur,d).getDay(),k=kk(cur,d),es=S.dias[k]||[],ab=!!aDia[k];
     if(soComServ&&!es.length)continue;
     h+=`<div class="win${ab?' open':''}${w==0?' dom':''}${fer[k]?' fer':''}${es.length?' tem':''}" data-k="${k}"><div class="win-head" role="button" tabindex="0" aria-expanded="${ab}" onclick="togDia('${k}',this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();togDia('${k}',this)}"><div class="wh-l"><span class="caret"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg></span><span class="wd">${d}</span><span class="ws">${SEM[w].charAt(0)+SEM[w].slice(1).toLowerCase()}</span>${fer[k]?`<span class="wf">${esc(fer[k])}</span>`:''}</div><div class="wh-r">${resumoHead(es)}</div></div><div class="win-body">${es.map((e,i)=>entHTML(k,i,e)).join('')}<button class="add" onclick="novo('${k}')">+ serviço</button></div></div>`;
   }
-  patch(box,`<div class="bar2"><span>Dias:</span><button onclick="tudo('d',1)">recolher</button><button onclick="tudo('d',0)">expandir</button><span>Serviços:</span><button onclick="tudo('e',1)">recolher</button><button onclick="tudo('e',0)">expandir</button></div>`+(h||'<p class="nada">Nenhum serviço neste mês. Use <b>+ Novo serviço</b> acima.</p>'));preview();
+  patch(box,`<div class="bar2"><span>Dias:</span><button onclick="tudo('d',1)">recolher</button><button onclick="tudo('d',0)">expandir</button><span>Serviços:</span><button onclick="tudo('e',1)">recolher</button><button onclick="tudo('e',0)">expandir</button></div>`+(h||'<p class="nada">Nenhum serviço neste mês. Use <b>+ Novo serviço</b> acima.</p>'));auTodos();preview();
 }
 function hr(v){v=String(v||'').trim();const m=v.match(/^(\d{1,2})[:.hH]?(\d{2})?$/);if(!m)return v;const h=+m[1],mi=m[2];if(h>23||(mi&&+mi>59))return v;return h+'h'+(mi&&mi!='00'?mi+'min':'')}
 function horaInput(el,k,i){edit(k,i,'h',el.value);if(/^\d{4}$/.test(el.value.trim()))horaBlur(el,k,i)}
@@ -1186,32 +1191,55 @@ function anoInteiro(){
   }
   return h+'</div>';
 }
-function miniCal(){
-  const el=document.getElementById('mini');if(!el)return;
-  if(cur<0){el.hidden=true;return}
-  const y=+S.meta.ano,n=new Date(y,cur+1,0).getDate(),f0=new Date(y,cur,1).getDay(),fer=feriados(y),hj=new Date();
-  let h='<div class="g">'+['D','S','T','Q','Q','S','S'].map(x=>'<b>'+x+'</b>').join('')+'<span></span>'.repeat(f0);
+// a grade do mês acompanha o que é digitado no painel
+function miniCal(){const c=document.querySelector('#dias .cal2-c');if(c&&cur>=0)patch(c,celsHTML())}
+/* mês em grade: o dia tocado abre no painel ao lado (embaixo, no celular) */
+let DSEL='',mesRol=-9;
+function diaSel(){
+  const pre=p2(cur+1)+'-';if(DSEL.startsWith(pre))return DSEL;
+  const h=new Date();if(h.getFullYear()==+S.meta.ano&&h.getMonth()==cur)return DSEL=kk(cur,h.getDate());
+  return DSEL=Object.keys(S.dias).filter(k=>k.startsWith(pre)&&S.dias[k].length).sort()[0]||pre+'01';
+}
+function celsHTML(){
+  const y=+S.meta.ano,n=new Date(y,cur+1,0).getDate(),f0=new Date(y,cur,1).getDay(),fer=feriados(y),hj=new Date(),sel=diaSel();
+  const fim=(7-(f0+n)%7)%7;
+  let h=SEM.map(x=>`<b>${x.charAt(0)+x.slice(1).toLowerCase()}</b>`).join('')+'<div class="cel fora"></div>'.repeat(f0);
   for(let d=1;d<=n;d++){
-    const k=kk(cur,d),es=S.dias[k]||[],w=new Date(y,cur,d).getDay(),hoje=hj.getFullYear()==y&&hj.getMonth()==cur&&hj.getDate()==d;
-    const tit=SEM[w].charAt(0)+SEM[w].slice(1).toLowerCase()+(fer[k]?' · '+fer[k]:'')+(es.length?' · '+es.length+' serviço'+(es.length==1?'':'s'):'');
-    h+=`<button type="button" class="${es.length?'tem ':''}${w==0?'dom ':''}${fer[k]?'fer ':''}${hoje?'hoje':''}" title="${esc(tit)}" onclick="irDia('${k}')">${d}<i>${es.slice(0,3).map(e=>`<u style="background:${(TIPOS[e.t]||[])[1]||'#a97d3d'}"></u>`).join('')}</i></button>`;
+    const k=kk(cur,d),es=S.dias[k]||[],w=(f0+d-1)%7,hoje=hj.getFullYear()==y&&hj.getMonth()==cur&&hj.getDate()==d;
+    h+=`<div class="cel${es.length?' tem':''}${w==0?' dom':''}${fer[k]?' fer':''}${hoje?' hoje':''}${k==sel?' sel':''}" data-k="${k}" role="button" tabindex="0" aria-label="${d} de ${MESES[cur]}${es.length?', '+es.length+(es.length==1?' serviço':' serviços'):''}" onclick="verDia('${k}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();verDia('${k}')}"><span class="n">${d}</span>${fer[k]?`<span class="fr">${esc(fer[k])}</span>`:''}${es.map(e=>`<div class="sv" style="--c:${TIPOS[e.t][1]}"><b>${esc(hr(e.h))}</b> ${esc(e.x)||'(sem descrição)'}${String(e.l||'').trim()?`<span>${esc(e.l)}</span>`:''}</div>`).join('')}</div>`;
   }
-  el.hidden=false;patch(el,h+'</div>');
+  return h+'<div class="cel fora"></div>'.repeat(fim);
+}
+function gradeHTML(){
+  const k=diaSel(),d=+k.slice(3),w=new Date(+S.meta.ano,cur,d).getDay(),es=S.dias[k]||[],fe=feriados(+S.meta.ano)[k];
+  return `<div class="cal2"><div class="cal2-g"><div class="cal2-c">${celsHTML()}</div></div><div class="cal2-p" data-k="${k}"><div class="cal2-h"><span class="v-dia${w==0?' dom':''}">${d}<small>${MESES[cur].slice(0,3).toLowerCase()}</small></span><div><h3>${SEM[w].charAt(0)+SEM[w].slice(1).toLowerCase()}, ${d} de ${MESES[cur].toLowerCase()}</h3><span>${es.length?es.length+(es.length==1?' serviço':' serviços'):'Nenhum serviço neste dia'}</span>${fe?`<span class="fr">${esc(fe)}</span>`:''}</div></div>${es.map((e,i)=>entHTML(k,i,e)).join('')}<button class="add" onclick="novo('${k}')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Novo serviço neste dia</button></div></div>`;
+}
+function verDia(k){
+  fechaEnts(k);DSEL=k;montar();
+  const p=document.querySelector('.cal2-p');if(!p)return;p.scrollTop=0;
+  if(innerWidth<=980)p.scrollIntoView({block:p.getBoundingClientRect().height>innerHeight*.6?'start':'nearest',behavior:'smooth'});
 }
 function irDia(k){
-  if(soComServ&&!(S.dias[k]||[]).length){soComServ=false;const c=document.getElementById('soServ');if(c)c.checked=false}
-  aDia[k]=true;montar();
-  const w=document.querySelector('#dias .win[data-k="'+k+'"]');if(!w)return;
+  if(!soComServ){cur=+k.slice(0,2)-1;verDia(k);return}
+  aDia[k]=true;fechaEnts(k);montar();
+  const w=document.querySelector('#dias .win[data-k="'+k+'"]');if(!w){soComServ=false;const c=document.getElementById('soServ');if(c)c.checked=false;verDia(k);return}
   w.scrollIntoView({block:'center',behavior:'smooth'});w.classList.remove('pisca');void w.offsetWidth;w.classList.add('pisca');
 }
-function togDia(k,el){aDia[k]=!aDia[k];const w=el.parentNode;w.classList.toggle('open',aDia[k]);el.setAttribute('aria-expanded',aDia[k])}
-function togEnt(id){fEnt[id]=!fEnt[id];montar()}
+function togDia(k,el){aDia[k]=!aDia[k];if(aDia[k]){const ab=Object.keys(fEnt).some(x=>x.startsWith(k+'#')&&fEnt[x]===false);fechaEnts(k);if(ab)montar()}const w=el.parentNode;w.classList.toggle('open',aDia[k]);el.setAttribute('aria-expanded',aDia[k])}
+/* cada serviço fica fechado até tocar nele: fEnt[id]===false quer dizer aberto */
+function fechaEnts(k){Object.keys(fEnt).forEach(x=>{if(x.startsWith(k+'#'))delete fEnt[x]})}
+function togEnt(id){const abrir=fEnt[id]!==false;if(abrir)fechaEnts(id.split('#')[0]);fEnt[id]=!abrir;montar()}
+/* campos de texto crescem para baixo: nada fica cortado */
+function auAltura(t){if(!t.offsetParent)return;t.style.height='auto';t.style.height=t.scrollHeight+'px'}
+function auTodos(){document.querySelectorAll('#dias textarea.au').forEach(auAltura)}
+function auIn(t,k,i,f){if(/\n/.test(t.value))t.value=t.value.replace(/\s*\n\s*/g,' ');auAltura(t);edit(k,i,f,t.value,1)}
+addEventListener('resize',()=>auTodos());
 function tudo(t,f){const n=new Date(+S.meta.ano,cur+1,0).getDate();for(let d=1;d<=n;d++){const k=kk(cur,d);if(t=='d')aDia[k]=!f;else (S.dias[k]||[]).forEach((e,i)=>{fEnt[k+'#'+i]=!!f})}montar()}
 let DG=null;
 function dgStart(ev,k,i){DG={k,i};ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain','servico');
   const el=ev.target.closest('.entw,.entc');if(el&&ev.dataTransfer.setDragImage)ev.dataTransfer.setDragImage(el,14,14);
   document.body.classList.add('dgon')}
-function dgEnd(){DG=null;document.body.classList.remove('dgon');document.querySelectorAll('.win.dgover').forEach(x=>x.classList.remove('dgover'))}
+function dgEnd(){DG=null;document.body.classList.remove('dgon');document.querySelectorAll('.dgover').forEach(x=>x.classList.remove('dgover'))}
 function dgOver(ev,el){if(!DG)return;ev.preventDefault();ev.dataTransfer.dropEffect='move';el.classList.add('dgover')}
 function dgLeave(ev,el){if(!el.contains(ev.relatedTarget))el.classList.remove('dgover')}
 /* ---- Arraste por ponteiro: a página continua rolando (rodinha do mouse ou
@@ -1239,7 +1267,7 @@ function dgIniciar(){
 }
 function dgPos(){
   if(DGP.ghost)DGP.ghost.style.transform='translate('+(DGP.x+14)+'px,'+(DGP.y+12)+'px)';
-  const el=document.elementFromPoint(DGP.x,DGP.y),w=el&&el.closest?el.closest('#dias .win'):null;
+  const el=document.elementFromPoint(DGP.x,DGP.y),w=el&&el.closest?el.closest('#dias .win,#dias .cel[data-k]'):null;
   if(w!==DGP.alvo){if(DGP.alvo)DGP.alvo.classList.remove('dgover');DGP.alvo=w;if(w&&w.dataset.k!==DGP.k)w.classList.add('dgover')}
 }
 /* encostou perto da borda de cima/baixo da tela: rola sozinho */
@@ -1267,40 +1295,42 @@ function dgMover(k,i,k2){
   const e=S.dias[k].splice(i,1)[0];
   if(!S.dias[k].length)delete S.dias[k];
   Object.keys(fEnt).forEach(x=>{if(x.startsWith(k+'#'))delete fEnt[x]});
-  (S.dias[k2]=S.dias[k2]||[]).push(e);aDia[k2]=true;
+  (S.dias[k2]=S.dias[k2]||[]).push(e);aDia[k2]=true;DSEL=k2;
   salvar();montar()}
 function resumoHead(es){
   if(!es.length)return '<span class="vz">sem serviços</span>';
-  const sh=es.slice(0,3).map(e=>`<span class="rs"><u style="background:${TIPOS[e.t][1]}"></u>${esc(hr(e.h))} ${esc(e.x)}</span>`).join('');
-  return `<span class="rl">${sh}${es.length>3?`<span class="mais">+${es.length-3}</span>`:''}</span><span class="qtd">${es.length}</span>`}
+  const sh=es.map(e=>`<span class="rs"><u style="background:${TIPOS[e.t][1]}"></u>${esc(hr(e.h))} ${esc(e.x)}</span>`).join('');
+  return `<span class="rl">${sh}</span><span class="qtd">${es.length}</span>`}
 function entHTML(k,i,e){
   const id=k+'#'+i;
-  if(fEnt[id])return `<div class="entc" style="--c:${TIPOS[e.t][1]}" onclick="event.stopPropagation();togEnt('${id}')" title="Abrir para editar"><span class="dg" title="Arraste para outro dia (a rodinha do mouse rola a página)" onclick="event.stopPropagation()" onpointerdown="dgDown(event,'${k}',${i})"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grip"></use></svg></span><span class="entc-caret"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg></span><u style="background:${TIPOS[e.t][1]}"></u><span>${esc(hr(e.h))} ${esc(e.x)||'(sem descrição)'} ${esc((e.c||[]).map(c=>'*'+c).join(' '))}</span></div>`;
-  const tipos=Object.entries(TIPOS).map(([v,t])=>`<option value="${v}"${e.t==v?' selected':''}>${t[0]}</option>`).join('');
+  if(fEnt[id]!==false)return `<div class="entc" style="--c:${TIPOS[e.t][1]}" role="button" tabindex="0" aria-expanded="false" onclick="event.stopPropagation();togEnt('${id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();togEnt('${id}')}" title="Abrir para editar"><span class="dg" title="Arraste para outro dia (a rodinha do mouse rola a página)" onclick="event.stopPropagation()" onpointerdown="dgDown(event,'${k}',${i})"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grip"></use></svg></span><span class="entc-caret"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg></span><span class="ec"><b>${esc(hr(e.h))||'Sem horário'}</b> ${esc(e.x)||'(sem descrição)'}${[e.l,e.a,cvTxtFechado(e)].filter(x=>String(x||'').trim()).map(x=>`<small>${esc(x)}</small>`).join('')}</span></div>`;
+  const tipos=Object.entries(TIPOS).map(([v,t])=>`<button type="button" class="${e.t==v?'on':''}" onclick="edit('${k}',${i},'t','${v}');this.closest('details').open=false;montar()"><u style="--c:${t[1]}"></u>${t[0]}</button>`).join('');
+  const ta=(f,v,ph,rot)=>`<textarea class="au" rows="1" aria-label="${rot}" placeholder="${ph}" onkeydown="if(event.key==='Enter')event.preventDefault()" oninput="auIn(this,'${k}',${i},'${f}')">${esc(v||'')}</textarea>`;
   const IC=n=>`<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-${n}"></use></svg>`;
   return `<div class="entw" style="--c:${TIPOS[e.t][1]}">`+
     `<span class="dg" title="Arraste para outro dia (a rodinha do mouse rola a página)" onpointerdown="dgDown(event,'${k}',${i})">${IC('grip')}</span>`+
     `<div class="ent-l1">`+
-      `<div class="fc fc-t"><label>Tipo de reunião</label><div class="tipo-w"><u class="tipo-cor"></u><select class="ent-tipo" aria-label="Tipo de reunião" onchange="edit('${k}',${i},'t',this.value);montar()">${tipos}</select></div></div>`+
+      `<div class="fc fc-t"><label>Tipo de reunião</label><details class="tpd"><summary><u></u><span>${TIPOS[e.t][0]}</span>${IC('chevron-down')}</summary><div class="tpd-b">${tipos}</div></details></div>`+
       `<div class="fc fc-h"><label>Horário</label><input value="${esc(e.h)}" placeholder="19:30" inputmode="numeric" oninput="horaInput(this,'${k}',${i})" onblur="horaBlur(this,'${k}',${i})"></div>`+
-      `<div class="fc fc-x"><label>Descrição do serviço</label><input class="tx" value="${esc(e.x)}" placeholder="Ex.: Reunião Ministerial" oninput="edit('${k}',${i},'x',this.value,1)"></div>`+
+      `<div class="fc fc-x"><label>Descrição do serviço</label>${ta('x',e.x,'Ex.: Reunião Ministerial','Descrição do serviço')}</div>`+
       `<div class="ent-acoes">`+
+        `<button class="ac pronto" title="Fechar este serviço" onclick="event.stopPropagation();togEnt('${id}')">${IC('check')}Pronto</button>`+
         `<details class="rep"><summary class="ac" title="Repetir em outros meses">${IC('refresh')}Repetir${IC('chevron-down')}</summary><div class="rep-box">`+
           `<button onclick="this.closest('details').open=false;repetir('${k}',${i})">Todo mês</button>`+
           `<button onclick="this.closest('details').open=false;repetir('${k}',${i},2)">A cada 2 meses</button>`+
           `<button onclick="this.closest('details').open=false;repetir('${k}',${i},3)">A cada 3 meses</button>`+
           `<small>Mesmo dia da semana, na mesma posição do mês.</small></div></details>`+
-        `<button class="ac ic-only" title="Duplicar no mesmo dia" aria-label="Duplicar" onclick="duplicar('${k}',${i})">${IC('plus')}</button>`+
-        `<button class="ac ic-only tg" title="Minimizar este serviço" aria-label="Minimizar" onclick="event.stopPropagation();togEnt('${id}')">${IC('chevron-down')}</button>`+
-        `<button class="ac ic-only danger" title="Remover este serviço" aria-label="Remover" onclick="remover('${k}',${i})">${IC('trash')}</button>`+
+        `<button class="ac" title="Duplicar no mesmo dia" onclick="duplicar('${k}',${i})">${IC('copy')}Duplicar</button>`+
+        `<button class="ac danger" title="Remover este serviço" onclick="remover('${k}',${i})">${IC('trash')}Remover</button>`+
       `</div>`+
     `</div>`+
     `<div class="ent-l2">`+
-      `<div class="fc fc-l"><label>Local <span class="opc">(calendário e lista)</span></label><input value="${esc(e.l||'')}" placeholder="Ex.: Campo Mourão - Central" oninput="edit('${k}',${i},'l',this.value)"></div>`+
-      `<div class="fc fc-a"><label>Quem atende <span class="opc">(opcional)</span></label><input value="${esc(e.a||'')}" placeholder="Ex.: Ir. Carlos Roberto" oninput="edit('${k}',${i},'a',this.value)"></div>`+
+      `<div class="fc fc-l"><label>Local <span class="opc">(calendário e lista)</span></label>${ta('l',e.l,'Ex.: Campo Mourão - Central','Local')}</div>`+
+      `<div class="fc fc-a"><label>Quem atende <span class="opc">(opcional)</span></label>${ta('a',e.a,'Ex.: Ir. Carlos Roberto','Quem atende')}</div>`+
       `<div class="fc fc-c"><label>Convocados</label>${cvEd(k,i,e)}</div>`+
     `</div></div>`}
 const fCv={};
+function cvTxtFechado(e){return [(e.c||[]).map(code=>{const g=S.cargos.find(x=>x.code==code);return (g&&g.useAsterisk===false?'':'*')+code}).join(', '),e.o||''].filter(Boolean).join(', ')}
 function cvSum(e){const c=e.c||[];const t=c.map(code=>{const g=S.cargos.find(x=>x.code==code);return `<span class="cc2">${g&&g.useAsterisk===false?'':'*'}${esc(code)}</span>`}).join('')+(e.o?`<em class="oo">${esc(e.o)}</em>`:'');return t||'<span class="nenhum">nenhum selecionado</span>'}
 function cvOpt(k,i,e,g,ci){return `<label class="opt" title="${esc(g.label)}"><input type="checkbox" ${(e.c||[]).includes(g.code)?'checked':''} onchange="cvTog('${k}',${i},${ci},this.checked)"><span>${g.useAsterisk!==false?'*':''}${esc(g.code)}</span></label>`}
 function cvEd(k,i,e){
@@ -1316,7 +1346,8 @@ function cgDel(i){S.cargos.splice(i,1);salvar();montar()}
 function cgAdd(){S.cargos.push({code:'Nova',label:'NOVO CARGO',showInLegend:true,useAsterisk:true});salvar();montar()}
 function ir(i){cur=i;montar()}
 function meta(k,v){S.meta[k]=k=='ano'?(+v||2026):v;if(k=='impressao'){const d=document.getElementById('dicaImp');if(d)d.hidden=!v}if(k=='ano'){salvar();montar()}else{salvarDepois();previewDepois()}}
-function novo(k){aDia[k]=true;(S.dias[k]=S.dias[k]||[]).push({t:'local',h:'19h30min',x:'',c:[],o:''});salvar();montar()}
+function novo(k){aDia[k]=true;DSEL=k;fechaEnts(k);(S.dias[k]=S.dias[k]||[]).push({t:'local',h:'19h30min',x:'',c:[],o:''});fEnt[k+'#'+(S.dias[k].length-1)]=false;salvar();montar();
+  const t=document.querySelector(soComServ?'.win[data-k="'+k+'"] .entw .fc-x textarea':'.cal2-p .entw .fc-x textarea');if(t)t.focus({preventScroll:innerWidth>760})}
 function remover(k,i){const sn=guardar();setTimeout(()=>desfazerCom(sn,'Serviço removido.'),0);Object.keys(fEnt).forEach(x=>{if(x.startsWith(k+'#'))delete fEnt[x]});S.dias[k].splice(i,1);if(!S.dias[k].length)delete S.dias[k];salvar();montar()}
 function edit(k,i,f,v,live){S.dias[k][i][f]=v;salvarDepois();previewDepois()}
 function repetir(k,i,passo){
@@ -1447,7 +1478,7 @@ Nuvem.configurar({
 </script>
 <script>
 /* vindo da busca da tela inicial: ?dia=MM-DD abre o mês e o dia */
-(function(){try{const k=new URLSearchParams(location.search).get('dia');if(k&&/^\d{2}-\d{2}$/.test(k))setTimeout(()=>{cur=+k.slice(0,2)-1;irDia(k)},600)}catch(e){}})();
+(function(){try{const k=new URLSearchParams(location.search).get('dia');if(k&&/^\d{2}-\d{2}$/.test(k))setTimeout(()=>irDia(k),600)}catch(e){}})();
 </script>
 <script src="/assets/appbar.js"></script>
 <script>
