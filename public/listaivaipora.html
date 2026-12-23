@@ -23,7 +23,7 @@
 
         if (data.role === 'admin' || lists.length > 1) {
           var backBtn = document.createElement('a');
-          backBtn.href = data.role === 'admin' ? '/admin-listas.html' : '/minhas-listas.html';
+          backBtn.href = '/minhas-listas.html';
           backBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg>Voltar'; backBtn.className = 'topnav-btn';
           backBtn.style.cssText = 'background:#fff; color:#1b2a41; text-decoration:none; padding:8px 16px; border-radius:9px; font-size:13px; font-weight:600; font-family:Inter, Arial, Helvetica, sans-serif; border:1.5px solid #e4dcc9; box-shadow:0 4px 10px -4px rgba(27,42,65,.3);';
           bar.appendChild(backBtn);
@@ -56,98 +56,75 @@
 })();
 </script>
 <meta charset="UTF-8">
-<title>LISTA IVAIPORÃ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lista de Ivaiporã</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-  :root { --primary: #1b2a41; --primary-2: #2c3f5c; --brass: #a97d3d; --brass-lt: #c99a55; --accent: #b04b3c; --bg: #f5f1e8; --line: #e4dcc9; }
-  * { box-sizing: border-box; font-family: 'Inter', Arial, sans-serif; }
-  body { margin: 0; background: var(--bg); color: #24304a; }
-  header { background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fdfbf6; padding: 16px 22px; box-shadow: 0 2px 12px rgba(27,42,65,.15); }
-  header h1 { margin: 0; font-size: 19px; font-family: 'Fraunces', Georgia, serif; font-weight: 600; letter-spacing: .01em; }
-  header p { margin: 4px 0 0; font-size: 13px; opacity: 0.85; }
-  .wrap { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
-  .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; flex: 1; min-width: 320px; box-shadow: 0 1px 2px rgba(27,42,65,.04), 0 10px 30px -14px rgba(27,42,65,.18); }
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-
-  button { cursor: pointer; font-weight: 600; border: 1.5px solid var(--line); background: #fff; color: var(--primary); padding: 8px 13px; border-radius: 9px; font-size: 13px; transition: 0.15s;}
-  button:hover { border-color: var(--brass-lt); }
-  button.danger { color: var(--accent); border-color: var(--accent); }
-  button.primary { background: linear-gradient(180deg, var(--primary-2), var(--primary)); color: #fdfbf6; border-color: var(--primary); box-shadow: 0 6px 14px -8px rgba(27,42,65,.5); }
-
-  input[type=text], input[type=date], input[type=time], textarea, select {
-    border: 1.5px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 13px; width: 100%;
-  }
-  input:focus, select:focus, textarea:focus{ outline:none; border-color:var(--brass); box-shadow:0 0 0 3px rgba(169,125,61,.15); }
-  label { font-size: 12px; font-weight: 700; color: var(--primary-2); display: block; margin-bottom: 2px; }
-
-  .row-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
-
-  .section { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; background: #fff; overflow:hidden; transition: 0.2s; }
-  .section.over { border: 2px dashed var(--brass); opacity: 0.7; }
-  .drag-handle { cursor: grab; font-size: 18px; color: #9a9284; padding-right: 8px; user-select: none; }
-  .drag-handle:active { cursor: grabbing; }
-  .section-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f6f2e7; flex-wrap: wrap; gap: 8px;}
-  .section-body { padding: 12px; display: none; }
-  .section.open .section-body { display: block; }
-  .toggle-chevron { cursor: pointer; font-size: 13px; color: var(--primary-2); user-select: none; padding: 2px 6px; border-radius: 6px; transition: transform 0.15s; }
-  .toggle-chevron:hover { background: rgba(169,125,61,.15); }
-  .section.open .toggle-chevron { transform: rotate(90deg); }
-  .entry { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; position: relative; background: #fafaf5; }
-  .remove-btn { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 11px; font-weight: bold; background: #fff; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; cursor: pointer;}
-  .add-section-types{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
-  .add-section-types button{ font-size:12px; }
-
-  /* ======== PREVIEW PÁGINA ÚNICA ======== */
-  #previewHost { flex: 1.3; position: sticky; top: 16px; height: calc(100vh - 32px); display: flex; flex-direction: column; min-width: 450px;}
-  #previewScaleWrapper { flex: 1; overflow-y: auto; background: #525659; border: 1px solid var(--line); border-radius: 8px; padding: 10px 0; }
-  #iframeSizer { display: flex; justify-content: center; overflow: hidden; width:100%; }
-  #previewFrame { width: 210mm; min-height: 297mm; border: none; background: #fff; transform-origin: top center; box-shadow: 0 4px 12px rgba(0,0,0,0.25); flex-shrink: 0; }
-
-  @media (max-width:980px){ .wrap{flex-direction:column;} #previewHost{position:static; height:auto; min-width:100%;} }
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/ui.css">
 <link rel="stylesheet" href="/assets/editor.css">
+<link rel="stylesheet" href="/assets/editor-topo.css">
+<link rel="stylesheet" href="/assets/visual.css">
+<link rel="stylesheet" href="/assets/localidade.css">
 <script src="/assets/ui.js"></script>
+<script src="/assets/visual.js"></script>
+<script src="/assets/editor-topo.js"></script>
 </head>
-<body>
-<header>
-  <h1>Gerador de Lista CCB - Ivaiporã</h1>
-  <p>Lista de Serviços da Obra de Deus, no layout de duas colunas com linha divisória.</p>
-</header>
-
+<body class="ed2">
 <div class="wrap">
   <div class="panel" id="formPanel">
-    <div class="toolbar">
-      <button class="primary" onclick="gerarPDF()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Imprimir / PDF</button>
-      <button onclick="exportJSON()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Baixar backup</button>
-      <button onclick="document.getElementById('importInput').click()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-upload"></use></svg>Abrir backup</button>
-      <input type="file" id="importInput" accept=".json" style="display:none" onchange="importJSON(event)">
-      <button id="btnListaSalvar" onclick="salvarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-up"></use></svg>Salvar na nuvem</button>
-      <button id="btnListaCarregar" onclick="carregarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-down"></use></svg>Carregar da nuvem</button>
-      <button class="danger" onclick="if(confirm('Limpar tudo?')) resetAll()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg>Limpar tudo</button>
+    <div class="topo-ed">
+      <div class="abas" role="tablist">
+        <button type="button" role="tab" data-aba="tab" class="on" onclick="aba('tab')">Tabelas</button>
+        <button type="button" role="tab" data-aba="conf" onclick="aba('conf')">Cabeçalho</button>
+      </div>
+      <div class="acoes-ed">
+        <span class="salvo" id="salvo" title="As alterações ficam salvas neste aparelho. Para guardar na nuvem use Arquivo › Salvar na nuvem."><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-check-circle"></use></svg><span>Salvo</span></span>
+        <div class="menu" id="menuArq">
+          <button type="button" onclick="togMenu(event,'menuArq')"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-file"></use></svg>Arquivo<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-down"></use></svg></button>
+          <div class="menu-box">
+            <button type="button" id="btnListaSalvar" onclick="salvarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-up"></use></svg>Salvar na nuvem</button>
+            <button type="button" id="btnListaCarregar" onclick="carregarLista()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-cloud-down"></use></svg>Carregar da nuvem</button>
+            <hr>
+            <button type="button" onclick="exportJSON()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"></use></svg>Baixar backup (.json)</button>
+            <button type="button" onclick="document.getElementById('importInput').click()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-upload"></use></svg>Abrir backup</button>
+            <hr>
+            <button type="button" class="danger" onclick="Localidade.limpar()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-trash"></use></svg>Limpar a lista inteira</button>
+          </div>
+        </div>
+        <button type="button" class="b-previa-m" onclick="Localidade.verPrevia(true)"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"></use></svg>Prévia</button>
+        <button type="button" class="primary" onclick="gerarPDF()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-print"></use></svg>Gerar PDF</button>
+        <input type="file" id="importInput" accept=".json" style="display:none" onchange="importJSON(event)">
+      </div>
     </div>
 
-    <div class="row-grid" style="grid-template-columns: 1fr 1fr;">
-      <div><label>Endereço da Igreja</label><input type="text" id="meta_endereco" placeholder="Av. Paraná, 535 – Centro" oninput="updateMeta('endereco', this.value)" onblur="this.value = capitalizarTexto(this.value); updateMeta('endereco', this.value);"></div>
-      <div><label>Data da Lista</label><input type="date" id="meta_data" oninput="updateMeta('data', this.value)"></div>
-      <div><label>Título (Ex: LISTA DE SERVIÇOS)</label><input type="text" id="meta_titulo" oninput="updateMeta('titulo', this.value)"></div>
-      <div><label>Rodapé (Ex: Ivaiporã, 06 de Julho de 2026.)</label><input type="text" id="meta_rodape" oninput="updateMeta('rodape', this.value)" onblur="this.value = capitalizarTexto(this.value); updateMeta('rodape', this.value);"></div>
-    </div>
+    <section class="aba" data-aba-de="tab">
+      <div class="resumo-lista">
+        <button type="button" class="res-per" onclick="aba('conf')" title="Mudar a data e o cabeçalho"><b id="resPer"></b></button>
+        <span class="res-lin" id="resTab"></span>
+        <span class="res-acoes"><button type="button" onclick="Localidade.novaTabela()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Nova tabela</button></span>
+      </div>
+      <nav class="nav-tab" id="lcNav" aria-label="Tabelas da lista" hidden></nav>
+      <div id="sectionsContainer"></div>
+      <div class="vazio-ed"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grid"></use></svg><b>A lista está vazia</b><span>Crie a primeira tabela e vá acrescentando as linhas.<br>A folha ao lado mostra como vai sair.</span><br><button type="button" class="primary" onclick="Localidade.novaTabela()"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-plus"></use></svg>Nova tabela</button></div>
+    </section>
 
-    <div style="margin-bottom: 12px; padding-top: 10px; border-top: 1px solid var(--line);">
-      <label style="margin-bottom:6px;">Adicionar seção</label>
-      <div class="add-section-types" id="addButtons"></div>
-    </div>
-
-    <div id="sectionsContainer"></div>
+    <section class="aba" data-aba-de="conf" hidden>
+      <div class="cfg">
+        <h4>Cabeçalho da folha</h4>
+        <div class="cfg-grid cfg-grid--2">
+          <div><label for="meta_titulo">Título</label><input type="text" id="meta_titulo" data-meta="titulo" placeholder="LISTA DE SERVIÇOS"></div>
+          <div><label for="meta_endereco">Endereço da igreja</label><input type="text" id="meta_endereco" data-meta="endereco" placeholder="Av. Paraná, 535 – Centro" data-cap="1"></div>
+          <div><label for="meta_data">Data da lista</label><input type="date" id="meta_data" data-meta="data"></div>
+          <div><label for="meta_rodape">Rodapé</label><input type="text" id="meta_rodape" data-meta="rodape" placeholder="Ex: Ivaiporã, 06 de Julho de 2026." data-cap="1"></div>
+        </div>
+      </div>
+    </section>
   </div>
 
+
   <div class="panel" id="previewHost">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h3 style="margin:0;color:var(--primary)">Pré-visualização (Folha A4)</h3>
-    </div>
+    <div><h3>Como vai sair</h3><button type="button" class="mobile-preview-close" onclick="Localidade.verPrevia(false)"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-left"></use></svg>Voltar</button></div>
     <div id="previewScaleWrapper">
       <div id="iframeSizer">
         <iframe id="previewFrame"></iframe>
@@ -181,32 +158,7 @@ function updateMeta(key, val) {
   saveData();
 }
 
-function renderAddButtons() {
-  const host = document.getElementById('addButtons');
-  host.innerHTML = '';
-  Object.entries(SECTION_TYPES).forEach(([key, def]) => {
-    const btn = document.createElement('button');
-    btn.textContent = '+ ' + def.label;
-    btn.onclick = () => addSectionOfType(key);
-    host.appendChild(btn);
-  });
-}
 
-function addSectionOfType(typeKey) {
-  const def = SECTION_TYPES[typeKey];
-  let title = def.label;
-  if (def.customTitle) {
-    title = prompt('Nome da seção:', 'NOVA SEÇÃO') || 'NOVA SEÇÃO';
-  }
-  const sec = { typeKey, title, isOpen: true };
-  if (def.kind === 'texto') {
-    sec.texto = "";
-  } else {
-    sec.entries = [];
-  }
-  STATE.sections.push(sec);
-  renderSections(); updatePreview(); saveData();
-}
 
 // Hora em minutos para ordenar ("13:30", "13h30", "1330", "19:30hs"); sem hora vai para o fim do dia
 function minutosDaHora(h) {
@@ -228,255 +180,7 @@ function sortStateDates() {
   });
 }
 
-let dragSrcEl = null;
 
-function renderSections() {
-  sortStateDates();
-  const container = document.getElementById('sectionsContainer');
-  container.innerHTML = '';
-
-  STATE.sections.forEach((sec, sIdx) => {
-    if (typeof sec.isOpen === 'undefined') sec.isOpen = true;
-    const secDiv = document.createElement('div');
-    secDiv.className = sec.isOpen ? 'section open' : 'section';
-    secDiv.draggable = true;
-    secDiv.dataset.index = sIdx;
-
-    secDiv.addEventListener('dragstart', function (e) {
-      dragSrcEl = this;
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/html', this.innerHTML);
-      this.style.opacity = '0.4';
-    });
-    secDiv.addEventListener('dragover', function (e) {
-      if (e.preventDefault) e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      return false;
-    });
-    secDiv.addEventListener('dragenter', function () { this.classList.add('over'); });
-    secDiv.addEventListener('dragleave', function () { this.classList.remove('over'); });
-    secDiv.addEventListener('drop', function (e) {
-      if (e.stopPropagation) e.stopPropagation();
-      if (dragSrcEl !== this) {
-        const fromIdx = parseInt(dragSrcEl.dataset.index);
-        const toIdx = parseInt(this.dataset.index);
-        const moved = STATE.sections.splice(fromIdx, 1)[0];
-        STATE.sections.splice(toIdx, 0, moved);
-        renderSections(); updatePreview(); saveData();
-      }
-      return false;
-    });
-    secDiv.addEventListener('dragend', function () {
-      this.style.opacity = '1';
-      document.querySelectorAll('.section').forEach(el => el.classList.remove('over'));
-    });
-
-    // Cabeçalho da Seção
-    const head = document.createElement('div');
-    head.className = 'section-head';
-
-    const titleInputs = document.createElement('div');
-    titleInputs.style.display = 'flex'; titleInputs.style.gap = '8px'; titleInputs.style.alignItems = 'center'; titleInputs.style.flex = '1';
-    titleInputs.innerHTML = `<span class="drag-handle" title="Arraste para reordenar"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-grip"></use></svg></span><b>${sIdx + 1}.</b>`;
-
-    const titleInput = document.createElement('input');
-    titleInput.type = 'text'; titleInput.value = sec.title; titleInput.style.fontWeight = 'bold';
-    titleInput.oninput = (e) => { sec.title = e.target.value; updatePreview(); saveData(); };
-
-    titleInputs.appendChild(titleInput);
-
-    // Controles Reordenação/Exclusão
-    const controls = document.createElement('div');
-    controls.style.display = 'flex'; controls.style.gap = '4px'; controls.style.alignItems = 'center';
-
-    const toggleBtn = document.createElement('span');
-    toggleBtn.className = 'toggle-chevron';
-    toggleBtn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-chevron-right"></use></svg>';
-    toggleBtn.title = 'Mostrar/ocultar';
-    toggleBtn.onclick = () => { sec.isOpen = !sec.isOpen; renderSections(); saveData(); };
-    controls.appendChild(toggleBtn);
-
-    if (sIdx > 0) {
-      const btnUp = document.createElement('button'); btnUp.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-up"></use></svg>'; btnUp.title = 'Mover para cima';
-      btnUp.onclick = () => { const t = STATE.sections[sIdx-1]; STATE.sections[sIdx-1] = STATE.sections[sIdx]; STATE.sections[sIdx] = t; renderSections(); updatePreview(); saveData(); };
-      controls.appendChild(btnUp);
-    }
-    if (sIdx < STATE.sections.length - 1) {
-      const btnDown = document.createElement('button'); btnDown.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-arrow-down"></use></svg>'; btnDown.title = 'Mover para baixo';
-      btnDown.onclick = () => { const t = STATE.sections[sIdx+1]; STATE.sections[sIdx+1] = STATE.sections[sIdx]; STATE.sections[sIdx] = t; renderSections(); updatePreview(); saveData(); };
-      controls.appendChild(btnDown);
-    }
-
-    const rmBtn = document.createElement('button'); rmBtn.className = 'danger'; rmBtn.textContent = 'Excluir Seção';
-    rmBtn.onclick = () => { if(confirm('Excluir esta seção?')) { STATE.sections.splice(sIdx, 1); renderSections(); updatePreview(); saveData(); } };
-    controls.appendChild(rmBtn);
-
-    head.appendChild(titleInputs);
-    head.appendChild(controls);
-    secDiv.appendChild(head);
-
-    // Corpo da Seção (Linhas)
-    const body = document.createElement('div');
-    body.className = 'section-body';
-
-    const def = SECTION_TYPES[sec.typeKey];
-    const kind = def ? def.kind : 'lista';
-
-    if (kind === 'texto') {
-      const ta = document.createElement('textarea');
-      ta.style.cssText = 'width:100%; min-height:100px; border:1.5px solid var(--line); border-radius:8px; padding:8px; font-size:13px;';
-      ta.value = sec.texto || '';
-      ta.oninput = (e) => { sec.texto = e.target.value; updatePreview(); saveData(); };
-      ta.onblur = (e) => { sec.texto = capitalizarTexto(e.target.value); e.target.value = sec.texto; updatePreview(); saveData(); };
-      body.appendChild(ta);
-    } else if (kind === 'tabela4') {
-      if (!sec.entries) sec.entries = [];
-      sec.entries.forEach((ent, eIdx) => {
-        const eDiv = document.createElement('div');
-        eDiv.className = 'entry';
-
-        const rmEnt = document.createElement('button'); rmEnt.className = 'remove-btn'; rmEnt.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>Remover linha';
-        rmEnt.onclick = () => { sec.entries.splice(eIdx, 1); renderSections(); updatePreview(); saveData(); };
-        eDiv.appendChild(rmEnt);
-
-        const grid = document.createElement('div');
-        grid.className = 'row-grid'; grid.style.gridTemplateColumns = '1.3fr 1fr 1fr'; grid.style.marginTop = '12px'; grid.style.marginBottom = '8px';
-
-        const fLocal = document.createElement('div');
-        fLocal.innerHTML = '<label>Localidade</label>';
-        const iLocal = document.createElement('input'); iLocal.type = 'text'; iLocal.value = ent.local || '';
-        iLocal.oninput = (e) => { ent.local = e.target.value; updatePreview(); saveData(); };
-        iLocal.onblur = (e) => { ent.local = capitalizarTexto(e.target.value); e.target.value = ent.local; updatePreview(); saveData(); };
-        fLocal.appendChild(iLocal); grid.appendChild(fLocal);
-
-        const fData = document.createElement('div');
-        fData.innerHTML = '<label>Data (Ex: 09/07 ou 11 e 18/07)</label>';
-        const iData = document.createElement('input'); iData.type = 'text'; iData.value = ent.data || '';
-        iData.oninput = (e) => { ent.data = e.target.value; updatePreview(); saveData(); };
-        fData.appendChild(iData); grid.appendChild(fData);
-
-        const fHora = document.createElement('div');
-        fHora.innerHTML = '<label>Horário</label>';
-        const iHora = document.createElement('input'); iHora.type = 'text'; iHora.placeholder = '19:30hs'; iHora.value = ent.horario || '';
-        iHora.oninput = (e) => { ent.horario = e.target.value; updatePreview(); saveData(); };
-        fHora.appendChild(iHora); grid.appendChild(fHora);
-
-        eDiv.appendChild(grid);
-
-        const fAtende = document.createElement('div');
-        fAtende.innerHTML = '<label>Irmãos que vão atender (uma linha por irmão, ex: 11/07 Cleverson)</label>';
-        const taAtende = document.createElement('textarea');
-        taAtende.style.cssText = 'width:100%; min-height:60px; border:1.5px solid var(--line); border-radius:8px; padding:7px 9px; font-size:13px;';
-        taAtende.value = ent.atendentes || '';
-        taAtende.oninput = (e) => { ent.atendentes = e.target.value; updatePreview(); saveData(); };
-        taAtende.onblur = (e) => { ent.atendentes = capitalizarTexto(e.target.value); e.target.value = ent.atendentes; updatePreview(); saveData(); };
-        fAtende.appendChild(taAtende);
-        eDiv.appendChild(fAtende);
-
-        body.appendChild(eDiv);
-      });
-
-      const addBtn = document.createElement('button'); addBtn.textContent = '+ Adicionar Linha'; addBtn.style.marginTop = '4px';
-      addBtn.onclick = () => { sec.entries.push({ local: '', data: '', horario: '', atendentes: '' }); renderSections(); updatePreview(); saveData(); };
-      body.appendChild(addBtn);
-    } else if (kind === 'lista4' || kind === 'tabelaLista') {
-      if (!sec.entries) sec.entries = [];
-      sec.entries.forEach((ent, eIdx) => {
-        const eDiv = document.createElement('div');
-        eDiv.className = 'entry';
-
-        const rmEnt = document.createElement('button'); rmEnt.className = 'remove-btn'; rmEnt.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>Remover linha';
-        rmEnt.onclick = () => { sec.entries.splice(eIdx, 1); renderSections(); updatePreview(); saveData(); };
-        eDiv.appendChild(rmEnt);
-
-        const grid = document.createElement('div');
-        grid.className = 'row-grid'; grid.style.gridTemplateColumns = '1fr 1fr 1.4fr 1.4fr'; grid.style.marginTop = '12px'; grid.style.marginBottom = '0';
-
-        const fData = document.createElement('div');
-        fData.innerHTML = '<label>Data</label>';
-        const iData = document.createElement('input'); iData.type = 'date'; iData.value = ent.data || '';
-        iData.oninput = (e) => { ent.data = e.target.value; updatePreview(); saveData(); };
-        iData.onblur = () => { renderSections(); updatePreview(); saveData(); };
-        fData.appendChild(iData); grid.appendChild(fData);
-
-        const fHora = document.createElement('div');
-        fHora.innerHTML = '<label>Hora</label>';
-        const iHora = document.createElement('input'); iHora.type = 'time'; iHora.value = ent.hora || '';
-        iHora.oninput = (e) => { ent.hora = e.target.value; updatePreview(); saveData(); };
-        fHora.appendChild(iHora); grid.appendChild(fHora);
-
-        const fLocal = document.createElement('div');
-        fLocal.innerHTML = '<label>Local</label>';
-        const iLocal = document.createElement('input'); iLocal.type = 'text'; iLocal.value = ent.local || '';
-        iLocal.oninput = (e) => { ent.local = e.target.value; updatePreview(); saveData(); };
-        iLocal.onblur = (e) => { ent.local = capitalizarTexto(e.target.value); e.target.value = ent.local; updatePreview(); saveData(); };
-        fLocal.appendChild(iLocal); grid.appendChild(fLocal);
-
-        const fAtende = document.createElement('div');
-        fAtende.innerHTML = '<label>Atende</label>';
-        const iAtende = document.createElement('input'); iAtende.type = 'text'; iAtende.value = ent.atende || '';
-        iAtende.oninput = (e) => { ent.atende = e.target.value; updatePreview(); saveData(); };
-        iAtende.onblur = (e) => { ent.atende = capitalizarTexto(e.target.value); e.target.value = ent.atende; updatePreview(); saveData(); };
-        fAtende.appendChild(iAtende); grid.appendChild(fAtende);
-
-        eDiv.appendChild(grid);
-        body.appendChild(eDiv);
-      });
-
-      const addBtn4 = document.createElement('button'); addBtn4.textContent = '+ Adicionar Linha'; addBtn4.style.marginTop = '4px';
-      addBtn4.onclick = () => { sec.entries.push({ data: '', hora: '', local: '', atende: '' }); renderSections(); updatePreview(); saveData(); };
-      body.appendChild(addBtn4);
-    } else {
-      // kind === 'lista'
-      if (!sec.entries) sec.entries = [];
-      sec.entries.forEach((ent, eIdx) => {
-        const eDiv = document.createElement('div');
-        eDiv.className = 'entry';
-
-        const rmEnt = document.createElement('button'); rmEnt.className = 'remove-btn'; rmEnt.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-x"></use></svg>Remover linha';
-        rmEnt.onclick = () => { sec.entries.splice(eIdx, 1); renderSections(); updatePreview(); saveData(); };
-        eDiv.appendChild(rmEnt);
-
-        const grid = document.createElement('div');
-        grid.className = 'row-grid'; grid.style.gridTemplateColumns = '1fr 1fr'; grid.style.marginTop = '12px'; grid.style.marginBottom = '8px';
-
-        const fData = document.createElement('div');
-        fData.innerHTML = '<label>Data</label>';
-        const iData = document.createElement('input'); iData.type = 'date'; iData.value = ent.data || '';
-        iData.oninput = (e) => { ent.data = e.target.value; updatePreview(); saveData(); };
-        iData.onblur = () => { renderSections(); updatePreview(); saveData(); };
-        fData.appendChild(iData); grid.appendChild(fData);
-
-        const fHora = document.createElement('div');
-        fHora.innerHTML = '<label>Hora</label>';
-        const iHora = document.createElement('input'); iHora.type = 'time'; iHora.value = ent.hora || '';
-        iHora.oninput = (e) => { ent.hora = e.target.value; updatePreview(); saveData(); };
-        fHora.appendChild(iHora); grid.appendChild(fHora);
-
-        eDiv.appendChild(grid);
-
-        const fTexto = document.createElement('div');
-        fTexto.innerHTML = '<label>Texto (local, responsável, observação...)</label>';
-        const taTexto = document.createElement('textarea');
-        taTexto.style.cssText = 'width:100%; min-height:60px; border:1.5px solid var(--line); border-radius:8px; padding:7px 9px; font-size:13px;';
-        taTexto.value = ent.texto || '';
-        taTexto.oninput = (e) => { ent.texto = e.target.value; updatePreview(); saveData(); };
-        taTexto.onblur = (e) => { ent.texto = capitalizarTexto(e.target.value); e.target.value = ent.texto; updatePreview(); saveData(); };
-        fTexto.appendChild(taTexto);
-        eDiv.appendChild(fTexto);
-
-        body.appendChild(eDiv);
-      });
-
-      const addBtn = document.createElement('button'); addBtn.textContent = '+ Adicionar Linha'; addBtn.style.marginTop = '4px';
-      addBtn.onclick = () => { sec.entries.push({ data: '', hora: '', texto: '' }); renderSections(); updatePreview(); saveData(); };
-      body.appendChild(addBtn);
-    }
-
-    secDiv.appendChild(body);
-    container.appendChild(secDiv);
-  });
-}
 
 /* Deixa a 1ª letra de cada palavra maiúscula e o resto minúsculo.
    Exceções:
@@ -778,7 +482,7 @@ function updatePreview() {
 
     doc.title = newDoc.title;
 
-    if (doc.head && newDoc.head) {
+    if (doc.head && newDoc.head && doc.head.innerHTML !== newDoc.head.innerHTML) {
       doc.head.innerHTML = newDoc.head.innerHTML;
     }
 
@@ -858,7 +562,6 @@ function init() {
   document.getElementById('meta_data').value = STATE.meta.data || '';
   document.getElementById('meta_titulo').value = STATE.meta.titulo || '';
   document.getElementById('meta_rodape').value = STATE.meta.rodape || '';
-  renderAddButtons();
   renderSections();
   updatePreview();
 }
@@ -869,6 +572,33 @@ window.onload = () => {
   window.addEventListener('resize', scalePreview);
   setTimeout(scalePreview, 300);
 };
+</script>
+<script src="/assets/appbar.js"></script>
+<script src="/assets/localidade.js"></script>
+<script>
+function novaSecaoLocal(typeKey) {
+  const def = SECTION_TYPES[typeKey];
+  const sec = { typeKey, title: def.defaultTitle || 'NOVA SEÇÃO', isOpen: true };
+  if (def.kind === 'texto') sec.texto = ''; else sec.entries = [];
+  return sec;
+}
+
+Localidade.montar({
+  nomeNovo: 'O que você quer acrescentar?',
+  tipos: [['lista', 'Lista com texto', 'Data, hora e um texto'], ['lista4', 'Lista com local', 'Data, hora, local e quem atende'],
+    ['tabelaLista', 'Tabela com local', 'As mesmas colunas, em tabela'], ['tabela', 'Tabela de atendentes', 'Localidade, datas, horário e irmãos que atendem'], ['texto', 'Texto', 'Observação ou aviso']],
+  capitalizar: capitalizarTexto,
+  nova: novaSecaoLocal,
+  campos: function (sec) {
+    var kind = (SECTION_TYPES[sec.typeKey] || {}).kind || 'lista';
+    if (kind === 'texto') return null;
+    if (kind === 'tabela4') return [{ k: 'local', l: 'Localidade', f: 'a localidade', s: 12, cap: true }, { k: 'data', l: 'Datas', s: 7, ph: 'Ex: 09/07 ou 11 e 18/07' }, { k: 'horario', l: 'Horário', s: 5, ph: '19:30hs' },
+      { k: 'atendentes', l: 'Irmãos que vão atender (um por linha)', t: 'area', s: 12, ph: 'Ex: 11/07 Cleverson', cap: true }];
+    var D = { k: 'data', l: 'Data', t: 'date', s: 7 }, H = { k: 'hora', l: 'Hora', t: 'time', s: 5 };
+    if (kind === 'lista4' || kind === 'tabelaLista') return [D, H, { k: 'local', l: 'Local', f: 'o local', s: 6, cap: true }, { k: 'atende', l: 'Atende', s: 6, cap: true }];
+    return [D, H, { k: 'texto', l: 'Texto (local, responsável, observação)', f: 'o texto', t: 'area', s: 12, cap: true }];
+  }
+});
 </script>
 <script src="/assets/editor.js"></script>
 <script>

@@ -6,12 +6,16 @@
 <title>Criar conta · Listas da Regional de Campo Mourão</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/theme.css">
 <link rel="stylesheet" href="/assets/ui.css">
 <script src="/assets/ui.js"></script>
+<link rel="stylesheet" href="/assets/visual.css">
+<link rel="stylesheet" href="/assets/contas-visual.css">
+<script src="/assets/visual.js"></script>
 </head>
-<body class="theme">
+<body class="theme conta">
+<button type="button" class="ct-tema" id="btTema"></button>
   <main class="auth-shell">
     <div class="card">
       <div class="auth-logo">
@@ -19,7 +23,7 @@
       </div>
       <section id="stepSignup">
         <div class="brandmark auth-brand">
-          <span class="brandtext">Listas da Regional de Campo Mourão PR</span>
+          <span class="brandtext">Regional de Campo Mourão</span>
         </div>
         <h1 class="title">Criar conta</h1>
         <p class="sub">Depois de se cadastrar, aguarde um administrador liberar seu acesso.</p>
@@ -92,6 +96,13 @@ $('formSignup').addEventListener('submit', async (e) => {
     fim();
   }
 });
+</script>
+<script>
+(function () {
+  var b = document.getElementById('btTema');
+  function p() { var e = document.documentElement.classList.contains('escuro'); b.innerHTML = Visual.ic(e ? 'sun' : 'moon'); b.title = e ? 'Usar a cor clara' : 'Usar a cor escura'; b.setAttribute('aria-label', b.title); }
+  b.onclick = function () { Tema.trocar(); p(); }; p();
+})();
 </script>
 </body>
 </html>

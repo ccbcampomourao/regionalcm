@@ -59,10 +59,11 @@
     [['top', 'Top'], ['left', 'Left'], ['bottom', 'Bottom'], ['right', 'Right']].forEach(([l, L]) => {
       const w = parseFloat(c['border' + L + 'Width']), st = c['border' + L + 'Style'];
       if (w > 0 && st !== 'none' && st !== 'hidden') o[l] = { sz: Math.max(2, Math.min(96, Math.round(w * .75 * 8))), cor: cor(c['border' + L + 'Color']) || '000000', val: st === 'dashed' ? 'dashed' : st === 'dotted' ? 'dotted' : st === 'double' ? 'double' : 'single' };
+      if (o[l] && o[l].val === 'double') { o[l].sz = Math.max(4, Math.round(o[l].sz / 3)); o[l].esp = Math.min(31, Math.round((parseFloat(c['padding' + L]) || 0) * .75)); }   // no Word a medida é de cada fio
     });
     return o;
   }
-  const bordaXML = (tag, b, lados, esp) => { const s = lados.filter(l => b[l]).map(l => `<w:${l} w:val="${b[l].val}" w:sz="${b[l].sz}" w:space="${esp || 0}" w:color="${b[l].cor}"/>`).join(''); return s ? `<${tag}>${s}</${tag}>` : ''; };
+  const bordaXML = (tag, b, lados, esp) => { const s = lados.filter(l => b[l]).map(l => `<w:${l} w:val="${b[l].val}" w:sz="${b[l].sz}" w:space="${b[l].esp || esp || 0}" w:color="${b[l].cor}"/>`).join(''); return s ? `<${tag}>${s}</${tag}>` : ''; };
   const caixa = el => { const r = el.getBoundingClientRect(), c = cs(el), p = k => parseFloat(c[k]) || 0;
     return { r, t: r.top + p('borderTopWidth') + p('paddingTop'), b: r.bottom - p('borderBottomWidth') - p('paddingBottom'), l: r.left + p('borderLeftWidth') + p('paddingLeft'), d: r.right - p('borderRightWidth') - p('paddingRight'), pad: { top: p('paddingTop'), bottom: p('paddingBottom'), left: p('paddingLeft'), right: p('paddingRight') } }; };
 

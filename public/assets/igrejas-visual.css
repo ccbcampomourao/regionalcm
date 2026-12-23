@@ -1,0 +1,51 @@
+/* Relatório de Igrejas no visual novo (só na tela) */
+@media screen {
+  .tela-igrejas .miolo{ padding-top:4px; }
+  .tela-igrejas .painel{ display:flex; gap:10px 34px; align-items:baseline; margin:0 0 16px; flex-wrap:wrap; }
+  html.visual .tela-igrejas .miolo .painel .tile{ display:block; min-height:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; color:var(--v-ink); text-align:left; } .tela-igrejas .tile .ti{ display:none; }
+  html.visual .tela-igrejas .tile > div{ display:flex; align-items:baseline; gap:7px; } html.visual .tela-igrejas .tile b, html.visual .tela-igrejas .tile.dark b{ font:400 29px/1.1 'Marcellus',Georgia,serif; color:var(--v-ink); font-variant-numeric:lining-nums; } html.visual .tela-igrejas .tile span, html.visual .tela-igrejas .tile.dark span{ margin:0; font-size:14.5px; font-weight:500; color:var(--v-sub); white-space:normal; }
+  html.visual .tela-igrejas .miolo .painel button.tile{ padding:5px 16px; border-radius:22px; background:var(--v-bt); box-shadow:inset 0 0 0 1px var(--v-bl); } html.visual .tela-igrejas .miolo .painel button.tile.on{ background:var(--v-go); box-shadow:none; } html.visual .tela-igrejas .painel button.tile.on :is(b,span){ color:var(--v-goi); } html.visual .tela-igrejas button.tile.aviso b{ color:var(--v-al); } html.visual .tela-igrejas .miolo button.tile:disabled{ opacity:1; }
+  .tela-igrejas .vis{ background:none; padding:0; gap:6px; margin:0 0 14px; } html.visual .tela-igrejas .miolo .vis button{ background:none; box-shadow:none; color:var(--v-sub); } html.visual .tela-igrejas .miolo .vis button.on{ background:var(--v-bt); box-shadow:inset 0 0 0 1px var(--v-bl); color:var(--v-ink); }
+  html.visual .tela-igrejas .corpo{ grid-template-columns:350px minmax(0,1fr); gap:22px; }
+  html.visual .tela-igrejas .miolo .lado-top .busca input{ padding-left:40px; } .tela-igrejas .lado-top{ padding:14px; } .tela-igrejas .lado-top .busca svg{ color:var(--v-ps); }
+  html.visual .tela-igrejas .miolo .resumo button{ min-height:32px; padding:0 8px; background:none; box-shadow:none; color:var(--v-gd); text-decoration:none; }
+  .tela-igrejas .cid-h{ font:600 14px 'Figtree',sans-serif; letter-spacing:0; color:var(--v-ps); } .tela-igrejas .cid-h em{ background:none; color:var(--v-ps); }
+  html.visual .tela-igrejas .it{ gap:3px 10px; padding:11px 12px; font-size:15.5px; font-weight:600; min-height:0; align-content:center; grid-template-columns:minmax(0,1fr) auto; } .tela-igrejas .it small{ line-height:1.3; }
+  .tela-igrejas .sem{ align-self:center; gap:3px; } .tela-igrejas .sem i, .tela-igrejas .it.on .sem i{ width:16px; height:21px; border-radius:8px 8px 3px 3px; background:var(--v-dt); color:var(--v-ps); font-weight:600; font-size:10px; padding-top:2px; } .tela-igrejas .sem i.s, .tela-igrejas .it.on .sem i.s{ background:linear-gradient(#ffe9b8,#f3c877); color:#1c2430; font-weight:700; }
+  .tela-igrejas .it.on .sem i:not(.s){ background:var(--v-pn); }
+  .tela-igrejas .it .falta{ background:var(--v-gb); }
+  html.visual .tela-igrejas .miolo .heroi .h-volta{ display:none; }
+  html.visual .tela-igrejas .heroi{ padding:0 2px 4px; } html.visual .tela-igrejas #heroiCorpo{ color:var(--v-ink); } html.visual .tela-igrejas .h-end{ color:var(--v-sub); font-size:15px; } .tela-igrejas .h-end svg.ic{ color:var(--v-gd); }
+  html.visual .tela-igrejas .miolo .h-acoes button{ background:var(--v-bt); box-shadow:inset 0 0 0 1px var(--v-bl); color:var(--v-ink); }
+  .h-sem{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; margin:16px 0 4px; }
+  .h-sem > span{ min-height:104px; padding:18px 5px 11px; border-radius:60px 60px 8px 8px; background:var(--v-tab); color:var(--v-tabt); display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; opacity:.75; } .h-sem small{ font-size:14px; font-weight:500; }
+  .h-sem .s{ background:linear-gradient(#ffe9b8,#f3c877); color:#1c2430; opacity:1; } .h-sem b{ font:400 21px/1.2 'Marcellus',Georgia,serif; font-variant-numeric:lining-nums; } .h-sem em{ font-style:normal; font-size:12.5px; line-height:1.2; margin-bottom:3px; overflow-wrap:anywhere; }
+  html.visual .tela-igrejas .h-prog{ border:0; color:var(--v-sub); padding-top:6px; margin-top:6px; font-size:14px; } html.visual .tela-igrejas .h-prog b{ color:var(--v-ink); } .tela-igrejas .h-prog .barra i{ background:var(--v-fl); } .tela-igrejas .h-prog .barra i.s{ background:var(--v-gb); } .tela-igrejas .h-prog.cheia .barra i.s{ background:var(--v-ok); }
+  html.visual .tela-igrejas .bloco h3{ margin-bottom:14px; } html.visual .tela-igrejas .bloco h3 .bi{ display:none; }
+  html.visual .tela-igrejas .miolo .nomes .ni button{ width:44px; min-height:44px; padding:0; box-shadow:none; background:none; color:var(--v-ps); } html.visual .tela-igrejas .miolo .nomes .ni button.add{ color:var(--v-gd); } html.visual .tela-igrejas .miolo .nomes .ni button:hover{ background:var(--v-pf); }
+  .tela-igrejas .lc-cab, .tela-igrejas .le-cab{ font-size:13px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--v-ps); }
+  html.visual .tela-igrejas .linhas{ background:none; }
+  html.visual .tela-igrejas .miolo .mais{ width:100%; min-height:46px; }
+  html.visual .tela-igrejas .miolo .fab-nova{ background:var(--v-go); color:var(--v-goi); } html.visual .tela-igrejas .fab-nova.fab-nova{ background:var(--v-go); color:var(--v-goi); box-shadow:var(--v-sh); font-family:'Figtree',sans-serif; }
+  html.visual .tab{ border:0; box-shadow:none; background:var(--v-pn); color:var(--v-pi); font-size:14.5px; } html.visual .tab th{ background:none; color:var(--v-ps); font-size:13.5px; font-weight:500; letter-spacing:0; text-transform:none; } html.visual .tab td{ border-color:var(--v-pl); } html.visual .tab td b{ font-weight:600; font-size:15.5px; } html.visual .tab td small{ color:var(--v-ps); font-size:13px; } html.visual .tab tr.cid td{ background:var(--v-pf); color:var(--v-pi); font:400 17px 'Marcellus',Georgia,serif; letter-spacing:0; text-transform:none; } html.visual .tab .ch{ background:var(--v-dt); font-size:13px; } html.visual .tab .fa{ font-size:13.5px; }
+  @media (max-width:1180px) and (min-width:981px){ html.visual .tela-igrejas .corpo{ grid-template-columns:300px minmax(0,1fr); gap:16px; } }
+  @media (min-width:761px){ html.visual .vt .regs{ flex-wrap:nowrap; } }
+  @media (min-width:761px) and (max-width:1460px){ .tela-igrejas .vt{ flex-wrap:wrap; } html.visual .tela-igrejas .vt .regs{ order:9; flex:1 1 100%; margin:0 0 4px; } .tela-igrejas .vt .vt-tit{ margin-right:auto; } }
+  @media (max-width:980px){
+    html.visual .tela-igrejas .corpo{ grid-template-columns:minmax(0,1fr); } html.visual .tela-igrejas .lado{ position:static; max-height:none; } html.visual .tela-igrejas .corpo.det .lado{ display:none; }
+    html.visual .tela-igrejas .miolo .heroi .h-volta{ display:inline-flex; margin:0 0 10px -8px; background:none; box-shadow:none; color:var(--v-sub); padding:0 10px 0 4px; }
+    html.visual .tela-igrejas .painel{ margin:0 0 14px; padding:0; overflow:visible; } html.visual body.na-ficha .painel{ display:none; } html.visual .tela-igrejas .tile{ min-width:0; }
+  }
+  @media (max-width:760px){
+    html.visual .tela-igrejas .vt .regs{ order:9; flex:1 1 100%; overflow-x:auto; scrollbar-width:none; flex-wrap:nowrap; } html.visual .tela-igrejas .vt .regs button{ flex:none; white-space:nowrap; } html.visual .na-ficha .vt .regs{ display:none; }
+    html.visual .tela-igrejas .miolo{ padding:6px 0 150px; } .tela-igrejas .painel{ padding:0 16px!important; gap:4px 20px; } html.visual .tela-igrejas .tile b, html.visual .tela-igrejas .tile.dark b{ font-size:24px; } html.visual .tela-igrejas .tile span{ font-size:13.5px!important; }
+    html.visual .tela-igrejas .lado{ border-radius:18px 18px 0 0; } html.visual .tela-igrejas .heroi{ padding:4px 16px 6px; } html.visual .tela-igrejas .bloco, html.visual .tab tr.ig{ border-radius:0; } .tela-igrejas .cartoes{ gap:8px; }
+    .h-sem{ gap:4px; margin:14px -8px 4px; } .h-sem > span{ min-height:86px; padding:13px 1px 8px; border-radius:30px 30px 7px 7px; } .h-sem b{ font-size:15.5px; } .h-sem small{ font-size:13px; } .h-sem em{ font-size:11px; }
+    html.visual .tab tr.ig{ background:var(--v-pn); border:0; } html.visual .tab{ background:none; } html.visual .tab tr.cid td{ background:none; color:var(--v-ink); padding:10px 16px 6px; } html.visual .tab tr.ig td[data-r]::before{ font-size:13px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--v-ps); }
+    html.visual .tela-igrejas .miolo .lado-top button.primary{ display:none; }
+    .tela-igrejas .sem i{ width:18px; height:23px; }
+  }
+}
+@media screen { html.visual .tela-igrejas .tile b, html.visual .tela-igrejas .tile.dark b{ font-family:'Figtree',sans-serif; font-weight:500; font-size:25px; } }
+@media screen and (min-width:761px){ html.visual .tela-igrejas .fab-nova.fab-nova{ display:none!important; } }
+@media screen { html.visual .tela-igrejas .sem{ padding:0; } }

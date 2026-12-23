@@ -18,7 +18,7 @@
     --v-a1:#f0f1f2; --v-a2:#dfe2e4; --v-b1:#aeb4b9; --v-b2:#ffffff; --v-b3:#b9bfc4; --v-as:0 5px 12px #4a545d40; --v-glow:#f0b84b73;
     --v-sh:0 18px 44px -18px #2a323a80;
     /* nomes antigos das páginas, com as cores novas */
-    --primary:var(--v-pi); --primary-2:var(--v-ps); --brass:var(--v-gd); --brass-lt:var(--v-gb); --accent:var(--v-er); --bg:var(--v-bgc); --line:var(--v-pl); --ink:var(--v-pi);
+    --primary:var(--v-pi); --primary-2:var(--v-ps); --brass:var(--v-gd); --brass-lt:var(--v-gb); --accent:var(--v-er); --bg:var(--v-bgc); --line:var(--v-pl); --ink:var(--v-pi); --muted:var(--v-ps); --ok:var(--v-ok); --bad:var(--v-er);
     color-scheme:light; background:var(--v-bgc);
   }
   html.visual.escuro{

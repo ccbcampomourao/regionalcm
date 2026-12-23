@@ -230,7 +230,7 @@
           <input id="nBai" placeholder="Bairro" autocomplete="off" list="dlBai" aria-label="Bairro">
           <select class="s2" id="nInst" aria-label="Instrumento"><option value="">Não tocou (sem instrumento)</option>${INSTRUMENTOS.map(x => `<option>${esc(x)}</option>`).join('')}</select>
           <button type="submit" class="primary s2">${ICO('check')}Acrescentar presente</button></form></div></div>
-        <p class="dica">Toque em <b>Presente</b> em quem veio e, se o irmão tocou, escolha o instrumento. Quem marcou a presença de um irmão é o único que pode tirar a presença ou trocar o instrumento dele; e não dá para mudar quem já está na lista.</p>
+        <p class="dica">Toque em <b>Marcar</b> em quem veio e, se o irmão tocou, escolha o instrumento. Quem marcou a presença de um irmão é o único que pode tirar a presença ou trocar o instrumento dele; e não dá para mudar quem já está na lista.</p>
         <datalist id="dlCid">${[...new Set(S.irmaos.map(i => i.cidade).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
         <datalist id="dlBai">${[...new Set(S.irmaos.map(i => i.bairro).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
       document.getElementById('busca').addEventListener('input', e => { BUSCA = e.target.value; desenharLista(); });
@@ -264,7 +264,7 @@
     const m = S.marcas[i.id], loc = [i.cidade, i.bairro].filter(Boolean).join(' · ');
     const bt = m === 'meu' ? `<button type="button" class="bt on" data-m="${i.id}" aria-pressed="true">${ICO('check')}Presente</button>`
       : m ? `<span class="bt trav" title="Marcado por outra pessoa">${ICO('check')}Presente</span>`
-      : `<button type="button" class="bt" data-m="${i.id}" aria-pressed="false">${ICO('check')}Presente</button>`;
+      : `<button type="button" class="bt" data-m="${i.id}" aria-pressed="false">${ICO('plus')}Marcar</button>`;
     const tc = S.toca[i.id] || {}, ins = tc.inst || '';
     // presente: escolhe o instrumento, se ele tocou (o que outra pessoa já escolheu só ela muda)
     const exam = /examinador/.test(norm(i.cargo || ''));
@@ -387,7 +387,7 @@
   function desenharForm() {
     const el = document.getElementById('lf'); if (!el) return;
     const usados = new Set(); S.locais.forEach(l => Object.keys(l.inst).forEach(k => usados.add(k)));
-    const lista = [...new Set(FORM_INST.concat([...usados]))];
+    const lista = [...new Set(FORM_INST.concat([...usados]))].filter(k => k !== 'Órgão');   // o órgão é só do link das organistas
     el.innerHTML = `<div class="lf">
       <label class="ct-lab lf-l2">Toque nos instrumentos (cada toque soma 1)</label>
       <div class="lf-inst">${FAM.concat([['Outros', []]]).map(([f]) => { const ks = lista.filter(k => famDe(k) === f).sort(ordInst); return ks.length ? `<div class="lf-fam">${f}</div><div class="lf-g">${ks.map(k => botaoInst(k)).join('')}</div>` : ''; }).join('')}</div>
@@ -612,7 +612,7 @@
   function desenharTotais() {
     const inst = {}; S.locais.forEach(l => Object.keys(l.inst).forEach(k => { inst[k] = (inst[k] || 0) + l.inst[k]; }));
     const c = document.getElementById('contMus'); if (c) c.innerHTML = `<span><b>${musicos()}</b>músicos</span><span><b>${nLocs()}</b>localidades</span>`;
-    const t = document.getElementById('tots'); if (t) t.innerHTML = Object.keys(inst).length ? `<div class="tots">${Object.keys(inst).sort(ordInst).map(k => `<span>${esc(k)} <b>${inst[k]}</b></span>`).join('')}</div>` : '';
+    const t = document.getElementById('tots'); if (t) t.innerHTML = Object.keys(inst).some(k => k !== 'Órgão') ? `<div class="tots">${Object.keys(inst).filter(k => k !== 'Órgão').sort(ordInst).map(k => `<span>${esc(k)} <b>${inst[k]}</b></span>`).join('')}</div>` : '';
     cabecalho();
   }
   // mudanças que chegaram: só o necessário

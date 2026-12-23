@@ -36,15 +36,22 @@
     var fim = document.createElement('div'); fim.style.cssText = 'display:flex;gap:6px;flex:none' + (topo ? '' : ';margin-left:auto');
     fim.innerHTML = '<button type="button" class="vt-b so" data-v="tema"></button><button type="button" class="vt-b so" data-v="sair" title="Sair da conta" aria-label="Sair">' + ic('logout') + '</button>';
     vt.appendChild(fim);
+    if (op.titulo === 'Início' && s.role === 'admin') fim.insertAdjacentHTML('afterbegin', '<a class="vt-b" href="/admin.html">' + ic('users') + '<span>Contas</span></a>');
     var bt = fim.querySelector('[data-v=tema]');
     function pintar() { var e = raiz.classList.contains('escuro'); bt.innerHTML = ic(e ? 'sun' : 'moon'); bt.title = e ? 'Usar a cor clara' : 'Usar a cor escura'; bt.setAttribute('aria-label', bt.title); }
     bt.onclick = function () { Tema.trocar(); pintar(); }; pintar();
     fim.querySelector('[data-v=sair]').onclick = function () { UI.sair(); };
     document.body.insertBefore(vt, document.body.firstChild);
+    var abas = vt.querySelector('.abas');
+    if (abas) { // no celular a aba escolhida fica sempre à vista
+      var mostrar = function () { var on = abas.querySelector('.on'); if (on && abas.scrollWidth > abas.clientWidth) abas.scrollTo({ left: on.offsetLeft - abas.offsetLeft - (abas.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' }); };
+      new MutationObserver(mostrar).observe(abas, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] }); setTimeout(mostrar, 300);
+      abas.addEventListener('click', function (e) { if (e.target.closest('button')) window.scrollTo(0, 0); });
+    }
     if (varias) {
       var m = document.createElement('nav'); m.className = 'vt-menu'; m.hidden = true; m.setAttribute('aria-label', 'Trocar de tela');
       m.innerHTML = '<a href="/minhas-listas.html">' + ic('grid') + 'Início</a>' + telas.map(function (t) { return '<a href="' + t[1] + '"' + (t === eu ? ' class="on" aria-current="page"' : '') + '>' + ic(t[3]) + t[2] + '</a>'; }).join('') +
-        (s.role === 'admin' ? '<a href="/admin.html">' + ic('lock') + 'Painel administrativo</a>' : '');
+        (s.role === 'admin' ? '<a href="/admin.html">' + ic('users') + 'Contas e acessos</a>' : '');
       document.body.appendChild(m);
       var b = vt.querySelector('.vt-tit');
       var fechar = function () { m.hidden = true; b.setAttribute('aria-expanded', 'false'); };

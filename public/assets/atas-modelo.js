@@ -443,7 +443,7 @@ function m2Fechar(a) {
       <div class="bts"><button type="button" onclick="copiarTexto()">${ICO('copy')}Copiar o texto</button>${man ? '' : `<button type="button" onclick="textoMao()">${ICO('edit')}Editar o texto à mão</button>`}</div>`)
     + cxM('Documentos', `<div class="docs"><div class="pri"><b>Ata</b><small>FOR.SEC.02</small>${m2Bts('ata')}</div></div>
       <label class="ck"><input type="checkbox" data-b="a:anexo" data-r="ed"${a.anexo ? ' checked' : ''}><span>Dizer que a apresentação faz parte da ata</span></label>
-      <label class="ck"><input type="checkbox" data-b="a:faixa" data-r="ed"${a.faixa ? ' checked' : ''}><span>Rodapé “Documento Público”, como está no modelo</span></label>`)
+      <label class="ck"><input type="checkbox" data-b="a:faixa" data-r="ed"${a.faixa ? ' checked' : ''}><span>Rodapé “Documento Público” no extrato, como está no modelo</span></label>`)
     + cxM('Extratos', ex.length ? `<ul class="exs">${ex.map(x => `<li><label class="ck"><input type="checkbox" data-b="a:areas.${x.i}.itens.${x.j}.ext" data-r="ed"${x.it.ext ? ' checked' : ''}><span><b>${m2NN(x.i)}) ${esc(x.ar.nome)}${x.ar.itens.length > 1 ? ', ' + m2Letra(x.j) : ''}</b><small>${esc(cap(fimFrase(x.it.obj)))}${x.it.res ? ', ' + M2_RES[x.it.res][1] : ''}</small></span></label>${x.it.ext ? campo('Destinatário', m2TA(`a:areas.${x.i}.itens.${x.j}.dest`, x.it.dest, m2Dest(a, x), 'Destinatário')) : ''}</li>`).join('')}</ul>${a.aprovada ? '' : '<p class="nota">Marque acima que a ata foi aprovada para emitir os extratos.</p>'}${m2Bts('extratos')}` : '<p class="q-n">Só os assuntos para decidir geram extrato, e esta ata ainda não tem nenhum com resultado.</p>');
 }
 function m2Derivado(a, el, k) {
@@ -527,15 +527,19 @@ function m2Documento(a) {
       <p class="dt">${L(e.regiao)}, ${a.data ? dataExt(a.data) : '______'}.</p>${ass(a.anciao, 'Ancião que presidiu', red.nome, red.cargo)}`, rod);
     });
   } else {
-    tit = 'Ata'; const nm = 'MODELO DE ATA DA RLA / RRP';
-    rod = rodS('FOR.SEC.02', nm, '<span class="so-w">Página: <span data-campo="PAGE">1</span> / <span data-campo="NUMPAGES">1</span></span>');
-    pgCSS = '@page{@bottom-right{content:"Página: " counter(page) " / " counter(pages);font:8pt Verdana,sans-serif;color:#000;vertical-align:top}}@media print{.so-w{display:none}}';
+    // a ata sai no modelo clássico, só em preto; pauta, extrato e lista seguem o formulário original
+    tit = 'Ata'; const adm = a.tipo === 'RRP' ? `Regional Administrativa ${m2RA()}` : `Administração ${e.regiao}${String(a.setor).trim() ? `, Setor ${String(a.setor).trim()}` : ''}`;
+    const pe = `Ata nº ${m2Num(a)} da ${a.tipo}${a.extra ? ' Extraordinária' : ''}, ${adm}`, css = t => '"' + String(t).replace(/[\\"<\n]/g, c => '\\' + c.charCodeAt(0).toString(16) + ' ') + '"';
+    const cx = "border-top:.6pt solid #000;padding-top:1.5mm;vertical-align:top;font:9.5pt 'Times New Roman','Liberation Serif',Tinos,serif;color:#000";
+    pgCSS = `@page{margin:11mm 15mm 17mm 18mm;@bottom-left{content:${css(pe)};width:76%;text-align:left;${cx}}@bottom-right{content:"Página " counter(page) " de " counter(pages);width:24%;text-align:right;${cx}}}`;
     const ps = m2Paragrafos(a), fim = a.textoManual == null ? ps.pop() : null;
-    corpo = folha(cabS(`ATA DA ${a.tipo}${a.extra ? ' EXTRAORDINÁRIA' : ''}`), `${faixaAz(`Casa de Oração ${L(m2Casa(a))} – ${L(local)}`)}
-      <h1 class="ct">${m2Titulo(a)}</h1><p class="b">Deus seja louvado. Amém.</p>${ps.map(t => `<p>${esc(t)}</p>`).join('')}<div class="fim">${fim ? `<p class="dt">${esc(fim)}</p>` : ''}${ass(a.anciao, 'Ancião que presidiu', red.nome, red.cargo + ' que redigiu')}</div>`, rod);
+    corpo = folha(`<div class="kc"><img src="${o}ata-selo.png" alt="Congregação Cristã no Brasil"><div class="kc-t">Ata da ${L(M2_NOME[a.tipo])}${a.extra ? ' Extraordinária' : ''}</div><div class="kc-e">${L(adm)}, Casa de Oração ${L(m2Casa(a))}<br>${L(`${m2End(a)}, ${e.regiao} - ${e.ufSigla || e.uf}`)}</div></div>`,
+      `<h1 class="ct">${m2Titulo(a)}</h1><p class="b">Deus seja louvado. Amém.</p>${ps.map(t => `<p>${esc(t)}</p>`).join('')}<div class="fim">${fim ? `<p class="dt">${esc(fim)}</p>` : ''}${ass(a.anciao, 'Ancião que presidiu', red.nome, red.cargo + ' que redigiu')}</div>`,
+      `<div class="kr"><div>${esc(pe)}</div><div class="kr-p">Página <span data-campo="PAGE">1</span> de <span data-campo="NUMPAGES">1</span></div></div>`, 'clas');
   }
-  const V = "Verdana,'DejaVu Sans',Geneva,sans-serif", alt = q === 'pauta' || q === 'lista' ? 19 : a.faixa ? 24 : 10;
+  const V = "Verdana,'DejaVu Sans',Geneva,sans-serif", alt = q === 'pauta' || q === 'lista' ? 19 : a.faixa ? 24 : 10, ata = q === 'ata';
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${tit} ${a.tipo} ${a.data ? dataHif(a.data) : ''} - ${esc(e.regiao)}</title><style>
+${ata ? fontesCSS() : ''}
 @page{size:A4 portrait;margin:9mm 10mm 10mm}
 ${pgCSS}
 *{box-sizing:border-box}
@@ -586,6 +590,7 @@ table.id{margin-bottom:3.5mm}
 .cb{font-size:13pt;line-height:1;font-family:'Segoe UI Symbol','DejaVu Sans',${V}}
 table.tp td{padding:1mm 1.6mm;vertical-align:top}
 table.tp tr,table.li tr{break-inside:avoid}
+table.tp:last-child{margin-bottom:0}
 .pd{margin-top:1.2mm}
 .cl{font-weight:700;font-size:7.5pt;color:#1F3864}
 .mn{font-size:8pt;color:#444}
@@ -594,5 +599,16 @@ table.li{margin-bottom:2.5mm}
 table.lp tr.ln td{height:6.1mm;padding:0 1.6mm}
 table.ex{font-size:10pt}
 table.ex .de{text-align:justify;padding:2mm 1.6mm}
-</style></head><body>${corpo}<div class="rod-r">${rod}</div></body></html>`;
+.clas{font-family:'ArialAta',Arial,sans-serif;font-size:11pt;line-height:1.36}
+.clas p{margin:0 0 8pt}
+.clas .rod-esp{height:0}
+.kc,.kr,.clas h1.ct{font-family:'Times New Roman','Liberation Serif',Tinos,serif}
+.kc{text-align:center;line-height:1.3;margin-bottom:5mm}
+.kc img{width:30mm;height:auto;display:block;margin:0 auto 2mm}
+.kc-t{font-size:15pt;font-weight:700}
+.kc-e{font-size:10.5pt;margin-top:1mm;border-bottom:3pt double #000;padding-bottom:4mm}
+.clas h1.ct{font-size:14pt;margin:0 0 5mm}
+.kr{display:grid;grid-template-columns:1fr 34mm;font-size:9.5pt;border-top:.6pt solid #000;padding-top:1.5mm}
+.kr-p{text-align:right}
+</style></head><body>${corpo}${ata ? '' : `<div class="rod-r">${rod}</div>`}</body></html>`;
 }

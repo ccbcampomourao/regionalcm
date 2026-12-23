@@ -2134,6 +2134,8 @@ function comBarraPrevia(html, a) {
   .folha.rl{padding:10mm 16mm 18mm 20mm}
   .folha.m2{padding:9mm 10mm 32mm}
   .rod-tela.rod-m{left:10mm;right:10mm}
+  .folha.clas{padding:11mm 15mm 21mm 18mm}
+  .clas .rod-tela.rod-m{left:18mm;right:15mm}
   .rod-r{display:none}
   .rod-tela{display:block!important;position:absolute;left:0;right:0;bottom:7mm}
   .pv-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:10px 16px;margin-bottom:18px;background:linear-gradient(180deg,#2c3f5c,#1b2a41);color:#fdfbf6;font:600 14px Inter,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}

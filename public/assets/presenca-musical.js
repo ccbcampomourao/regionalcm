@@ -460,7 +460,7 @@ function opcoesInstMin(i, sel) {
 const opcoesInst = sel => `<option value="">Não tocou</option>${[...new Set(INSTRUMENTOS.concat(instrumentosUsados(), sel ? [sel] : []))].map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
 function linhaHTML(i, n, c) {
   const p = c.marcas[i.id] === 'v', trav = p && !podeMexer(c, i.id);
-  const btP = `<button type="button" class="b-v${p ? ' on' : ''}${trav ? ' trav' : ''}" onclick="marcar('${i.id}')" aria-pressed="${p}"${trav ? ` title="Marcado por ${esc(quemMarcou(c, i.id))}"` : ''}>${ICO(trav ? 'lock' : 'check')}<span>Presente</span></button>`;
+  const btP = `<button type="button" class="b-v${p ? ' on' : ''}${trav ? ' trav' : ''}" onclick="marcar('${i.id}')" aria-pressed="${p}"${trav ? ` title="Marcado por ${esc(quemMarcou(c, i.id))}"` : ''}>${ICO(trav ? 'lock' : 'check')}<span>${p ? 'Presente' : 'Marcar'}</span></button>`;
   if (c.tipo === 'regional') {
     const t = c.toca[i.id] || {};
     return `<div class="pm-row${p ? ' v' : ''}" data-id="${i.id}">
